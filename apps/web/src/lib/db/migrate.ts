@@ -4,10 +4,12 @@ import { drizzle } from "drizzle-orm/node-postgres"
 import { migrate } from "drizzle-orm/node-postgres/migrator"
 import { Pool } from "pg"
 
+import { withVerifiedSsl } from "./connection-string"
+
 export const migrations_folder = fileURLToPath(new URL("../../../drizzle", import.meta.url))
 
 export async function runMigrations(connection_string: string) {
-	const pool = new Pool({ connectionString: connection_string, max: 1 })
+	const pool = new Pool({ connectionString: withVerifiedSsl(connection_string), max: 1 })
 	try {
 		await migrate(drizzle({ client: pool }), { migrationsFolder: migrations_folder })
 	} finally {
