@@ -13,27 +13,24 @@ descriptions and MCP search for coding agents.
 | Tests               | Docker Postgres (`hyve_test`, recreated by the integration tests) |
 
 The Vercel integration also gives the Development environment a `DATABASE_URL` that points at
-`main`. Do not use `vercel env pull` for local work; build `.env.local` as below.
+`main`. Never run `vercel env pull` at the repo root: it rewrites the root `.env.local` with that value.
 
 ## Local setup
 
 1. `bun install`
 2. `docker compose -f docker-compose.test.yml up -d` for test Postgres (port 5433) and MinIO.
-3. Create `apps/web/.env.local` from `.env.example`. For the Neon `development` branch, after
-   `bunx neonctl login`:
+3. Fill in `.env.local` at the repo root (start from `.env.example`). The web app's scripts load it
+   with `bun --env-file=../../.env.local`; variables already set in the shell win. Leave the
+   `VERCEL_OIDC_TOKEN` line that `vercel link` wrote there.
 
-   ```bash
-   cd apps/web
-   NEON="--project-id divine-dream-21322968 --org-id org-falling-cloud-39212350"
-   {
-     echo "DATABASE_URL=$(bunx neonctl connection-string development --pooled $NEON)"
-     echo "DATABASE_URL_UNPOOLED=$(bunx neonctl connection-string development $NEON)"
-     echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
-     echo "BETTER_AUTH_URL=http://localhost:3000"
-   } > .env.local
-   ```
+   | Variable                | Local value                                                                                                                  |
+   | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+   | `DATABASE_URL`          | `bunx neonctl connection-string development --pooled --project-id divine-dream-21322968 --org-id org-falling-cloud-39212350` |
+   | `DATABASE_URL_UNPOOLED` | the same command without `--pooled`                                                                                          |
+   | `BETTER_AUTH_SECRET`    | `openssl rand -base64 32`                                                                                                    |
+   | `BETTER_AUTH_URL`       | `http://localhost:3000`                                                                                                      |
 
-   For Docker instead, use `postgres://hyve:hyve@localhost:5433/hyve` for both URLs.
+   For Docker instead, use `postgres://hyve:hyve@localhost:5433/hyve` for both database URLs.
 
 4. `bun run db:migrate`, then `bun run db:invite you@example.com` (sign-up is closed).
 5. `bun dev` and open http://localhost:3000. Without `RESEND_API_KEY`, the sign-in link is printed

@@ -4,14 +4,14 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "bun --bun next dev",
-		"build": "bun --bun next build",
-		"start": "bun --bun next start",
+		"dev": "bun --env-file=../../.env.local --bun next dev",
+		"build": "bun --env-file=../../.env.local --bun next build",
+		"start": "bun --env-file=../../.env.local --bun next start",
 		"test": "bun test src",
 		"test:integration": "bun test tests/integration",
 		"db:generate": "drizzle-kit generate",
-		"db:migrate": "bun run src/lib/db/migrate.ts",
-		"db:invite": "bun run scripts/invite.ts",
+		"db:migrate": "bun --env-file=../../.env.local src/lib/db/migrate.ts",
+		"db:invite": "bun --env-file=../../.env.local scripts/invite.ts",
 		"auth:generate": "bun x auth@latest generate --config scripts/auth-schema-config.ts --output src/lib/db/schema/auth.ts --adapter drizzle --dialect pg --yes"
 	},
 	"dependencies": {

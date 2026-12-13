@@ -42,6 +42,12 @@ apps/extension/           Manifest V3 extension (build tool chosen in phase 2)
 packages/contracts/       Zod schemas and normalizeUrl(), shared by web and extension
 ```
 
+## Environment
+
+Local variables live in `.env.local` at the repo root, never in `apps/web`. The web app's scripts
+load it with `bun --env-file=../../.env.local`. Never run `vercel env pull` at the root: the
+integration's Development `DATABASE_URL` points at the production branch.
+
 ## Hard rules
 
 - Every app query filters by `user_id`, and every service function takes `userId` first.
