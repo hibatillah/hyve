@@ -1,0 +1,7 @@
+{
+	"name": "extension",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Hyve browser extension (Manifest V3). Build tool is chosen in phase 2.",
+	"type": "module"
+}

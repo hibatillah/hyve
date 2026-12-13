@@ -1,0 +1,41 @@
+{
+	"name": "hyve",
+	"private": true,
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"type": "module",
+	"scripts": {
+		"dev": "turbo run dev",
+		"build": "turbo run build",
+		"lint": "oxlint",
+		"lint:fix": "oxlint --fix",
+		"test": "turbo run test",
+		"test:e2e": "turbo run test:e2e",
+		"db:generate": "bun run --filter web db:generate",
+		"db:migrate": "bun run --filter web db:migrate",
+		"db:invite": "bun run --filter web db:invite",
+		"prepare": "husky"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.5",
+		"husky": "^9.1.7",
+		"lint-staged": "^17.7.0",
+		"oxlint": "^1.97.0",
+		"oxlint-tsgolint": "^7.0.2009",
+		"turbo": "^2.11.14",
+		"typescript": "7.0.2"
+	},
+	"lint-staged": {
+		"*.{js,jsx,ts,tsx}": [
+			"oxlint --fix",
+			"bun fmt"
+		],
+		"*.{json,md,css}": "bun fmt"
+	},
+	"engines": {
+		"bun": ">=1.4.4"
+	},
+	"packageManager": "bun@1.4.4"
+}

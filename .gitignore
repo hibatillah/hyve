@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+
+# builds
+.next/
+out/
+dist/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# testing
+coverage/
+test-results/
+playwright-report/
+
+# env and secrets
+.env*
+!.env.example
+*.pem
+
+# vercel
+.vercel
+
+# misc
+.DS_Store
+*.log
+
+# claude code local files
+.claude/settings.local.json

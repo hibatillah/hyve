@@ -1,0 +1,14 @@
+[fmt]
+printWidth = 100
+semi = false
+useTabs = true
+bracketSameLine = false
+jsdoc = false
+sortImports = true
+sortPackageJson = true
+ignorePatterns = [".next/", "dist/", "bun.lock", "**/drizzle/meta/"]
+
+[fmt.sortTailwindcss]
+stylesheet = "./apps/web/src/app/globals.css"
+attributes = ["tw"]
+functions = ["cn", "cva"]
