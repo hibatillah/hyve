@@ -165,7 +165,7 @@ export function Gallery({
 					<motion.aside
 						key="item-details"
 						aria-label="Item details"
-						className="fixed inset-y-2 right-2 z-20 w-96 overflow-y-auto rounded-xl bg-surface ring-1 ring-foreground/6"
+						className="fixed inset-y-2 right-2 z-20 w-96 overflow-y-auto rounded-lg bg-sidebar shadow-sm ring-1 ring-sidebar-border"
 						// Reduced motion keeps a fade; otherwise the panel only slides, in step with the tiles.
 						initial={reduce_motion ? { opacity: 0 } : { x: "100%" }}
 						animate={{ x: 0, opacity: 1, transition: panel_transition }}
