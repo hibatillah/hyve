@@ -75,7 +75,7 @@ export function SidebarNav({
 	const current_folder_id = pathname.startsWith("/folders/") ? pathname.split("/")[2] : null
 
 	return (
-		<Sidebar variant="inset">
+		<Sidebar variant="floating">
 			<SidebarHeader className="gap-3">
 				<AddLinkButton folders={folders} defaultFolderId={current_folder_id} />
 				<CommandPalette folders={folders} tags={tags} />
