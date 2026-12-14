@@ -1,4 +1,8 @@
 {
 	"files": [],
-	"references": [{ "path": "apps/web" }, { "path": "packages/contracts" }]
+	"references": [
+		{ "path": "apps/web" },
+		{ "path": "apps/extension" },
+		{ "path": "packages/contracts" }
+	]
 }

@@ -1,2 +1,2 @@
 bunx lint-staged
-bun check
+bun run typecheck

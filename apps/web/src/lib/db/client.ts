@@ -10,3 +10,6 @@ export function createDatabase(connection_string: string) {
 }
 
 export type Database = ReturnType<typeof createDatabase>["db"]
+
+/** The database or an open transaction; services that may run inside one accept either. */
+export type Executor = Database | Parameters<Parameters<Database["transaction"]>[0]>[0]

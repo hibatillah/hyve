@@ -6,39 +6,62 @@ This project's name in the Project Hub is **Hyve**.
 
 ## Commands
 
-Bun ≥ 1.4.4 runs everything. Turborepo runs per-package tasks.
+Run everything from the repo root; every script goes through Turborepo, so never `cd` into a
+package. Bun ≥ 1.4.4.
 
 ```bash
 bun install
-docker compose -f docker-compose.test.yml up -d   # Postgres with pgvector (port 5433) and MinIO
-bun dev                  # all apps in dev mode
-bun run build            # turbo run build
-bun run lint             # oxlint, type-aware
-bun fmt                  # Bun's formatter (settings in bunfig.toml); bun fmt --check in CI
-bun check                # type check every project, once at the root (TS 7); never add a tsc script
-bun run test             # unit tests (bun test) in every package
-bun run test:e2e         # Playwright (from phase 2)
-bun run db:generate      # drizzle-kit migration from the schema
-bun run db:migrate       # apply migrations (uses DATABASE_URL_UNPOOLED, then DATABASE_URL)
+bun run docker:up         # Postgres with pgvector (port 5433) and RustFS (S3, port 9000); docker:down, docker:logs
+bun dev                   # every app; bun run dev:web for the web app only
+bun run build             # build:web for one app
+bun start                 # production server after a build; start:web for one app
+bun run lint              # oxlint, type-aware; lint:fix to fix
+bun run format            # Bun's formatter (bunfig.toml); format:check in CI
+bun run typecheck         # bun check over every project (TS 7); never add a tsc script
+bun run test              # unit tests in every package
+bun run test:integration  # web integration tests against Docker Postgres (drops hyve_test)
+HYVE_LIVE=1 bun --env-file=../../.env.local test tests/live   # in apps/web: real Gemini calls, never in CI
+bun run test:e2e          # Playwright (from phase 2)
+bun run db:generate       # drizzle-kit migration from the schema
+bun run db:migrate        # apply migrations (DATABASE_URL_UNPOOLED, then DATABASE_URL)
+bun run db:studio         # Drizzle Studio
 bun run db:invite <email> [name]   # create an account; sign-up is closed
+bun run auth:generate     # regenerate the Better Auth tables after changing auth plugins
 ```
 
-Integration tests: `bun run test:integration` in `apps/web` (needs the Docker Postgres; they drop and
-recreate `hyve_test`). Set `TEST_DATABASE_URL` to use another database.
+A new package script that should run from the root gets a task in `turbo.json` and a root script
+with `--filter=@hyve/<package>`. Root-only jobs use `//#<task>` tasks.
 
 ## Folder map
 
 ```
-apps/web/                 Next.js 16 App Router (React Compiler, Cache Components)
-  src/app/                routes; /api/auth/[...all] is Better Auth
+apps/web/ (@hyve/web)    Next.js 16 App Router (React Compiler, Cache Components)
+  src/app/                routes; (app)/ is the signed-in library and Settings, /api/auth/[...all] is
+                          Better Auth (also the OAuth provider for MCP), /api/mcp the MCP endpoint,
+                          /api/v1/* the extension, import, sync, search and export routes,
+                          /api/cron/vision-sweep the daily schedule; /consent, /privacy, /terms are public
+  src/components/library/ library UI (sidebar, gallery, dialogs); src/components/ui/ is shadcn
   src/lib/                server code (Next.js has no server folder convention)
+    actions/              Server Actions (*.actions.ts), each returning ActionResult
+    data/                 server-only reads for pages (*.data.ts)
+    services/             domain logic; every function takes (db or services, userId, ...):
+                          folders (two levels), items, tags, describe (vision queue), search,
+                          import (Instagram + sync queue), account (export, delete)
+    ai/                   Gemma and gemini-embedding-001 clients behind VisionModel / Embedder types
+    mcp/server.ts         the MCP tools; userId comes from the verified token, never from input
     db/                   Drizzle: client.ts, index.ts (pooled db), schema/, migrate.ts
+    storage*.ts           S3 client for thumbnails (Neon Object Storage; RustFS in tests)
+    link-preview.ts       page fetch (public-fetch.ts blocks private addresses) and thumbnail
     auth-config.ts        createAuth() factory, used by the app, scripts and tests
     auth.ts               the app's auth instance
   drizzle/                SQL migrations (generated, plus custom ones)
   scripts/                invite.ts, auth-schema-config.ts (for bun run auth:generate)
-  tests/integration/      bun test against Docker Postgres
-apps/extension/           Manifest V3 extension (build tool chosen in phase 2)
+  tests/integration/      bun test against Docker Postgres and RustFS
+apps/extension/ (@hyve/extension) Manifest V3 extension, bundled by build.ts (Bun.build) into dist/
+  src/readers/            one site reader per platform, tested against fixtures/ with happy-dom
+  src/background.ts       context menu, image download, thumbnail (OffscreenCanvas), API calls
+  src/content/            content scripts: remember the right-clicked element, show the toast
+  extension-key.txt       public key that pins the extension id (set it as EXTENSION_ID)
 packages/contracts/       Zod schemas and normalizeUrl(), shared by web and extension
 ```
 
@@ -57,10 +80,19 @@ integration's Development `DATABASE_URL` points at the production branch.
 - Tests ship in the same change as the code they cover.
 - Better Auth tables are generated (`bun run auth:generate`), never hand-written.
 - Check current docs and installed versions before using a library API; do not write from memory.
+- Folders are two levels deep at most (a trigger in migration 0005 enforces it); members of a group
+  are tags, not folders. One item sits in exactly one folder or in Inbox.
+- Model calls go through describe.ts's queue and the daily embedding budget (ai_usage); never call
+  the Gemini API straight from a route.
 - Stop and ask Bib before paid services, before syncing more than about 20 real Instagram posts,
   and when the plan turns out to be wrong.
 
 ## Conventions
+
+- UI comes from shadcn (base-nova style on Base UI, set up in `apps/web/components.json`). Add a
+  component with `bunx shadcn@latest add <name>` in `apps/web`; never hand-write a button, input,
+  card or similar. `@shadcn/lint` rules in oxlint flag raw colors and inline styles. The extension's
+  in-page toast and folder menu are the only hand-written UI (plan, phase 2).
 
 - Identifiers are explicit (`track_id`, not `tid`). One-line comments where possible.
 - Path alias `@/` maps to `apps/web/src/`.

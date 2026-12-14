@@ -1,7 +1,21 @@
 {
-	"name": "extension",
-	"version": "0.0.0",
+	"name": "@hyve/extension",
+	"version": "0.1.0",
 	"private": true,
-	"description": "Hyve browser extension (Manifest V3). Build tool is chosen in phase 2.",
-	"type": "module"
+	"description": "Hyve browser extension (Manifest V3), bundled with Bun.build.",
+	"type": "module",
+	"scripts": {
+		"build": "bun run build.ts",
+		"test": "bun test src",
+		"test:e2e": "bun test e2e"
+	},
+	"dependencies": {
+		"@hyve/contracts": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.5",
+		"@types/chrome": "^0.3.10",
+		"happy-dom": "^21.0.4",
+		"playwright-core": "1.66.0"
+	}
 }

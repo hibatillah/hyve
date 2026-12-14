@@ -1,0 +1,13 @@
+{
+	"$schema": "https://openapi.vercel.sh/vercel.json",
+	"git": {
+		"deploymentEnabled": true
+	},
+	"schedules": {
+		"vision-sweep": {
+			"schedule": "0 9 * * *",
+			"path": "/api/cron/vision-sweep",
+			"requestMethod": "GET"
+		}
+	}
+}

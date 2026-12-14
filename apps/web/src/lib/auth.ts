@@ -5,20 +5,22 @@ import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { createResendMailSender } from "@/lib/mail"
 import { consoleMailSender } from "@/lib/mail-console"
+import { chooseMailSender } from "@/lib/mail-sender-choice"
 import type { MailSender } from "@/lib/mail-types"
 
 function pickMailSender(): MailSender {
-	if (env.RESEND_API_KEY && env.MAIL_FROM) {
-		return createResendMailSender(env.RESEND_API_KEY, env.MAIL_FROM)
+	const choice = chooseMailSender({
+		resendApiKey: env.RESEND_API_KEY,
+		mailFrom: env.MAIL_FROM,
+		appUrl: env.BETTER_AUTH_URL,
+	})
+	if (choice === "resend") return createResendMailSender(env.RESEND_API_KEY!, env.MAIL_FROM!)
+	if (choice === "console") return consoleMailSender
+	return {
+		async sendMagicLink() {
+			throw new Error("RESEND_API_KEY and MAIL_FROM must be set to send magic links")
+		},
 	}
-	if (env.NODE_ENV === "production") {
-		return {
-			async sendMagicLink() {
-				throw new Error("RESEND_API_KEY and MAIL_FROM must be set to send magic links")
-			},
-		}
-	}
-	return consoleMailSender
 }
 
 export const auth = createAuth({
