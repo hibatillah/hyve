@@ -87,6 +87,11 @@ integration's Development `DATABASE_URL` points at the production branch.
 - Stop and ask Bib before paid services, before syncing more than about 20 real Instagram posts,
   and when the plan turns out to be wrong.
 
+## Rules and subagents
+
+- `.claude/rules/` holds path-scoped rules (db, services, extension, ui, mcp) that load when matching files are touched.
+- `.claude/agents/`: `ui-verifier` (visual check of changed screens, read-only), `extension-reader-fixer` (repairs a broken site reader from a fresh fixture), `test-writer` (adds missing tests in the repo's patterns).
+
 ## Conventions
 
 - UI comes from shadcn (base-nova style on Base UI, set up in `apps/web/components.json`). Add a
