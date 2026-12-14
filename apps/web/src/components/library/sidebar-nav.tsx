@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge"
 import {
 	DropdownMenu,
 	DropdownMenuContent,
+	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
@@ -217,28 +218,31 @@ export function SidebarNav({
 								</span>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent side="top" align="start" className="w-56">
-								<DropdownMenuLabel>{user.email}</DropdownMenuLabel>
+								{/* Base UI requires a menu label to sit inside a group. */}
+								<DropdownMenuGroup>
+									<DropdownMenuLabel>Settings</DropdownMenuLabel>
+									<DropdownMenuItem render={<Link href="/settings/extension" />}>
+										<PuzzleIcon />
+										Browser extension
+									</DropdownMenuItem>
+									<DropdownMenuItem render={<Link href="/settings/descriptions" />}>
+										<SparklesIcon />
+										Descriptions
+									</DropdownMenuItem>
+									<DropdownMenuItem render={<Link href="/settings/mcp" />}>
+										<PlugIcon />
+										MCP
+									</DropdownMenuItem>
+									<DropdownMenuItem render={<Link href="/settings/import" />}>
+										<ImportIcon />
+										Import
+									</DropdownMenuItem>
+									<DropdownMenuItem render={<Link href="/settings/account" />}>
+										<UserIcon />
+										Account
+									</DropdownMenuItem>
+								</DropdownMenuGroup>
 								<DropdownMenuSeparator />
-								<DropdownMenuItem render={<Link href="/settings/extension" />}>
-									<PuzzleIcon />
-									Browser extension
-								</DropdownMenuItem>
-								<DropdownMenuItem render={<Link href="/settings/descriptions" />}>
-									<SparklesIcon />
-									Descriptions
-								</DropdownMenuItem>
-								<DropdownMenuItem render={<Link href="/settings/mcp" />}>
-									<PlugIcon />
-									MCP
-								</DropdownMenuItem>
-								<DropdownMenuItem render={<Link href="/settings/import" />}>
-									<ImportIcon />
-									Import
-								</DropdownMenuItem>
-								<DropdownMenuItem render={<Link href="/settings/account" />}>
-									<UserIcon />
-									Account
-								</DropdownMenuItem>
 								<ThemeSubmenu />
 								<DropdownMenuSeparator />
 								<DropdownMenuItem
