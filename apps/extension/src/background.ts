@@ -18,7 +18,7 @@ import {
 	saveLink,
 	SignedOutError,
 } from "./api"
-import { hyve_url } from "./config"
+import { e2e_build, hyve_url } from "./config"
 import { folderOfMenuItem, menu_sign_in_id, menuItems, type MenuState } from "./menus"
 import type {
 	BackgroundMessage,
@@ -80,6 +80,12 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 	if (alarm.name === refresh_alarm) void refreshMenus()
 	if (alarm.name === sync_alarm) void runSyncTick()
 })
+
+// Playwright cannot click Chrome's context menu, so the test build hands the tests the same entry point.
+const e2e_toasts: ToastState[] = []
+if (e2e_build) {
+	Object.assign(globalThis, { hyveE2E: { handleSave, refreshMenus, toasts: e2e_toasts } })
+}
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
 	if (info.menuItemId === menu_sign_in_id) {
@@ -285,6 +291,7 @@ async function showToast(
 	state: ToastState,
 	inject = false,
 ): Promise<void> {
+	if (e2e_build) e2e_toasts.push(state)
 	try {
 		if (inject) {
 			await chrome.scripting.executeScript({

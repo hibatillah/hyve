@@ -73,6 +73,7 @@
         "@types/react-dom": "^19.3.0",
         "babel-plugin-react-compiler": "1.0.0",
         "drizzle-kit": "^0.31.11",
+        "playwright-core": "1.66.0",
         "tailwindcss": "4.3.3",
         "typescript": "7.0.2",
       },

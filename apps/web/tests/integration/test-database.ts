@@ -7,14 +7,19 @@ export const test_database_url =
 
 /** Drops and recreates the test database, then applies every migration. */
 export async function resetTestDatabase() {
-	const url = new URL(test_database_url)
+	await resetDatabase(test_database_url)
+}
+
+/** Drops and recreates the database named in the URL, then applies every migration. */
+export async function resetDatabase(database_url: string) {
+	const url = new URL(database_url)
 	const database_name = url.pathname.slice(1)
-	const admin_url = new URL(test_database_url)
+	const admin_url = new URL(database_url)
 	admin_url.pathname = "/postgres"
 	const admin = new Client({ connectionString: admin_url.toString() })
 	await admin.connect()
 	await admin.query(`DROP DATABASE IF EXISTS "${database_name}" WITH (FORCE)`)
 	await admin.query(`CREATE DATABASE "${database_name}"`)
 	await admin.end()
-	await runMigrations(test_database_url)
+	await runMigrations(database_url)
 }
