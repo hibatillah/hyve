@@ -66,10 +66,12 @@
 			"outputs": []
 		},
 		"//#lint:source": {
+			"dependsOn": ["@hyve/web#typegen"],
 			"cache": false,
 			"outputs": []
 		},
 		"//#lint:fix:source": {
+			"dependsOn": ["@hyve/web#typegen"],
 			"cache": false,
 			"outputs": []
 		},
