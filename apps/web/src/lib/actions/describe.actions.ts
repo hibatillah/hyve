@@ -1,12 +1,13 @@
 "use server"
 
-import { refresh } from "next/cache"
+import { updateTag } from "next/cache"
 import { after } from "next/server"
 import { z } from "zod"
 
 import { describe_services } from "@/lib/app-services"
+import { libraryTag } from "@/lib/cache-tags"
 import { db } from "@/lib/db"
-import { describeAfterResponse } from "@/lib/describe-trigger"
+import { describeAfterResponse, expireLibrary } from "@/lib/describe-trigger"
 import { drainJobs, enqueueJob, enqueueWaitingItems, retryDeadJob } from "@/lib/services/describe"
 import { getUserId } from "@/lib/session"
 
@@ -22,9 +23,15 @@ export async function describeNowAction(): Promise<ActionResult<{ queued: number
 		return { error: "GOOGLE_AI_API_KEY is not set, so Hyve can’t describe items yet." }
 	}
 	const queued = await enqueueWaitingItems(db, user_id)
-	after(() =>
-		drainJobs(describe_services, { limit: 25, deadline: Date.now() + 240_000, userId: user_id }),
-	)
+	after(async () => {
+		await drainJobs(describe_services, {
+			limit: 25,
+			deadline: Date.now() + 240_000,
+			userId: user_id,
+		})
+		expireLibrary(user_id)
+	})
+	updateTag(libraryTag(user_id))
 	return { data: { queued } }
 }
 
@@ -34,7 +41,7 @@ export async function retryJobAction(job_id: unknown): Promise<ActionResult<null
 	const parsed = id.safeParse(job_id)
 	if (!parsed.success) return { error: "Invalid job" }
 	await retryDeadJob(db, user_id, parsed.data)
-	refresh()
+	updateTag(libraryTag(user_id))
 	return { data: null }
 }
 
@@ -50,6 +57,7 @@ export async function requeueItemAction(input: unknown): Promise<ActionResult<nu
 	})
 	if (!owned) return { error: "That item doesn’t exist anymore." }
 	await enqueueJob(db, user_id, parsed.data.itemId, parsed.data.kind)
-	describeAfterResponse([parsed.data.itemId])
+	describeAfterResponse(user_id, [parsed.data.itemId])
+	updateTag(libraryTag(user_id))
 	return { data: null }
 }

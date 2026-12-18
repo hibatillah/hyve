@@ -1,11 +1,11 @@
 import { Gallery } from "@/components/library/gallery"
-import { LibraryPage, PageHeading } from "@/components/library/library-page"
+import { LibraryPage } from "@/components/library/library-page"
 import { ActiveTagFilters, searchParamList } from "@/components/library/tag-filter"
 import { getFirstItemPage, getSidebarData } from "@/lib/data/library.data"
 
 export default function AllItemsPage({ searchParams }: PageProps<"/">) {
 	return (
-		<LibraryPage title={<PageHeading>All items</PageHeading>}>
+		<LibraryPage title="All items">
 			<AllItems searchParams={searchParams} />
 		</LibraryPage>
 	)

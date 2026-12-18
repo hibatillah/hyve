@@ -61,13 +61,24 @@ describe("isPrivateAddress", () => {
 		"fd00::1",
 		"fe80::1",
 		"::ffff:127.0.0.1",
+		// new URL() serializes [::ffff:127.0.0.1] in hex.
+		"::ffff:7f00:1",
+		"::ffff:a9fe:a9fe",
+		"::7f00:1",
+		"64:ff9b::a00:1",
+		"2002:c0a8:101::1",
+		"fec0::1",
+		"ff02::1",
 	])("%s is private", (address) => {
 		expect(isPrivateAddress(address)).toBe(true)
 	})
 
-	test.each(["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"])("%s is public", (address) => {
-		expect(isPrivateAddress(address)).toBe(false)
-	})
+	test.each(["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "::ffff:808:808", "2002:808:808::1"])(
+		"%s is public",
+		(address) => {
+			expect(isPrivateAddress(address)).toBe(false)
+		},
+	)
 })
 
 describe("publicFetch", () => {
@@ -77,11 +88,40 @@ describe("publicFetch", () => {
 			"http://localhost/",
 			"http://[::1]/",
 			"http://169.254.169.254/",
+			"http://[::ffff:127.0.0.1]/",
+			"http://[::ffff:7f00:1]/",
 		]) {
 			await expect(publicFetch(url, { timeoutMs: 500, maxBytes: 1000 })).rejects.toBeInstanceOf(
 				BlockedAddressError,
 			)
 		}
+	})
+
+	test("refuses a name whose DNS answer is private, at connect time", async () => {
+		const resolve = async () => [{ address: "127.0.0.1", family: 4 }]
+		await expect(
+			publicFetch(`http://rebind.example:${server.port}/no-image`, {
+				timeoutMs: 1000,
+				maxBytes: 10_000,
+				resolve,
+			}),
+		).rejects.toBeInstanceOf(BlockedAddressError)
+	})
+
+	test("connects to the address it resolved, without asking DNS again", async () => {
+		let lookups = 0
+		const resolve = async () => {
+			lookups += 1
+			return [{ address: "127.0.0.1", family: 4 }]
+		}
+		const result = await publicFetch(`http://pinned.example:${server.port}/no-image`, {
+			timeoutMs: 1000,
+			maxBytes: 10_000,
+			allowPrivateNetwork: true,
+			resolve,
+		})
+		expect(new TextDecoder().decode(result.body)).toContain("Plain page")
+		expect(lookups).toBe(1)
 	})
 
 	test("refuses a body over the byte cap", async () => {

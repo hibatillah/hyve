@@ -4,7 +4,7 @@ import { columnCountBesidePanel, columnCountFor, placeInColumns } from "./masonr
 
 test("fits as many 210 px columns as the width allows, up to the maximum", () => {
 	expect(columnCountFor(100)).toBe(1)
-	expect(columnCountFor(428)).toBe(2)
+	expect(columnCountFor(432)).toBe(2)
 	expect(columnCountFor(5000)).toBe(6)
 })
 

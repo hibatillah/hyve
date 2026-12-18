@@ -2,7 +2,7 @@ import { syncFailureInput } from "@hyve/contracts"
 
 import { apiError, apiJson, apiUser } from "@/lib/api"
 import { item_services } from "@/lib/app-services"
-import { describeAfterResponse } from "@/lib/describe-trigger"
+import { describeAfterResponse, expireLibrary } from "@/lib/describe-trigger"
 import { max_thumbnail_upload_bytes } from "@/lib/services/extension"
 import { NotFoundError } from "@/lib/services/folders"
 import { completeSync, failSync } from "@/lib/services/import"
@@ -32,7 +32,8 @@ export async function POST(request: Request, context: RouteContext<"/api/v1/sync
 			})
 			if (!result)
 				return apiError(400, "invalid_thumbnail", "The thumbnail is not an image Hyve can read")
-			describeAfterResponse([item_id])
+			describeAfterResponse(user.userId, [item_id])
+			expireLibrary(user.userId)
 			return apiJson(result)
 		}
 		const parsed = syncFailureInput.safeParse(await request.json().catch(() => null))
@@ -44,6 +45,7 @@ export async function POST(request: Request, context: RouteContext<"/api/v1/sync
 			parsed.data.error,
 			new Date(),
 		)
+		expireLibrary(user.userId)
 		return apiJson({
 			syncStatus: failed.syncStatus,
 			syncAfter: failed.syncAfter?.toISOString() ?? null,

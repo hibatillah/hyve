@@ -6,7 +6,14 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
@@ -158,24 +165,24 @@ export function InstagramImport({
 	}
 
 	return (
-		<div className="flex max-w-3xl flex-col gap-4">
+		<div className="flex flex-col gap-4">
 			<Card>
-				<CardHeader className="flex flex-row items-start justify-between gap-4">
-					<div className="flex flex-col gap-1">
-						<CardTitle>Instagram saves</CardTitle>
-						<CardDescription>
-							From your Instagram data export, folder your_instagram_activity/saved/. Posts come in
-							without pictures; the extension fetches them afterwards.
-						</CardDescription>
-					</div>
-					<FolderDialog
-						folders={folders}
-						trigger={
-							<Button variant="outline" size="sm">
-								New folder
-							</Button>
-						}
-					/>
+				<CardHeader>
+					<CardTitle>Instagram saves</CardTitle>
+					<CardDescription>
+						From your Instagram data export, folder your_instagram_activity/saved/. Posts come in
+						without pictures; the extension fetches them afterwards.
+					</CardDescription>
+					<CardAction>
+						<FolderDialog
+							folders={folders}
+							trigger={
+								<Button variant="outline" size="sm">
+									New folder
+								</Button>
+							}
+						/>
+					</CardAction>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-5">
 					<div className="grid gap-4 sm:grid-cols-2">
@@ -274,22 +281,22 @@ export function InstagramImport({
 			</Card>
 
 			<Card>
-				<CardHeader className="flex flex-row items-start justify-between gap-4">
-					<div className="flex flex-col gap-1">
-						<CardTitle>Thumbnail sync</CardTitle>
-						<CardDescription>
-							The extension fetches a few posts at a time with your Instagram login, with pauses in
-							between. Keep the browser open and signed in to Instagram.
-						</CardDescription>
-					</div>
-					<div className="flex gap-2">
-						<Button variant="outline" size="sm" onClick={() => toggleSync(false)}>
-							Stop
-						</Button>
-						<Button size="sm" disabled={sync.pending === 0} onClick={() => toggleSync(true)}>
-							Start sync
-						</Button>
-					</div>
+				<CardHeader>
+					<CardTitle>Thumbnail sync</CardTitle>
+					<CardDescription>
+						The extension fetches a few posts at a time with your Instagram login, with pauses in
+						between. Keep the browser open and signed in to Instagram.
+					</CardDescription>
+					<CardAction>
+						<div className="flex gap-2">
+							<Button variant="outline" size="sm" onClick={() => toggleSync(false)}>
+								Stop
+							</Button>
+							<Button size="sm" disabled={sync.pending === 0} onClick={() => toggleSync(true)}>
+								Start sync
+							</Button>
+						</div>
+					</CardAction>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-2 text-sm">
 					<p>

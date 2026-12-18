@@ -371,7 +371,20 @@ chrome.runtime.onMessageExternal.addListener(
 			return true
 		}
 		if (message.type === "read-link") {
-			void readLinkInBackgroundTab(message.url).then(send_response)
+			void readLinkInBackgroundTab(message.url).then(async (response) => {
+				// Hyve then saves the link without a picture, so the reason is kept where Settings shows it.
+				if ("error" in response && response.error.code === "read_failed") {
+					await report(
+						{
+							errorCode: response.error.reader?.code ?? "post_not_found",
+							selector: response.error.reader?.selector ?? "",
+							message: `Reading a pasted link: ${response.error.message}`,
+						},
+						message.url,
+					).catch(() => undefined)
+				}
+				send_response(response)
+			})
 			return true
 		}
 		if (message.type === "save-images") {

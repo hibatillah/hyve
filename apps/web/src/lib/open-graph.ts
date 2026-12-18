@@ -5,9 +5,11 @@ export type OpenGraph = {
 	siteName: string | null
 }
 
-const meta_tag = /<meta\b[^>]*>/gi
-const attribute = /([a-zA-Z:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g
-const title_tag = /<title\b[^>]*>([\s\S]*?)<\/title>/i
+// The parser scans by hand instead of with backtracking regexes, so a crafted page costs linear time.
+const max_tag_length = 4_096
+const max_title_length = 4_096
+const attribute_name = /[a-zA-Z:_-]/
+const space = /\s/
 
 const named_entities: Record<string, string> = {
 	amp: "&",
@@ -43,11 +45,8 @@ function clean(value: string | undefined): string | null {
 export function parseOpenGraph(html: string, page_url: string): OpenGraph {
 	const head = html.slice(0, 500_000)
 	const values = new Map<string, string>()
-	for (const [tag] of head.matchAll(meta_tag)) {
-		const attributes = new Map<string, string>()
-		for (const match of tag.matchAll(attribute)) {
-			attributes.set(match[1]!.toLowerCase(), match[2] ?? match[3] ?? match[4] ?? "")
-		}
+	for (const tag of metaTags(head)) {
+		const attributes = readAttributes(tag)
 		const key = (attributes.get("property") ?? attributes.get("name"))?.toLowerCase()
 		const content = attributes.get("content")
 		if (key && content !== undefined && !values.has(key)) values.set(key, content)
@@ -62,9 +61,7 @@ export function parseOpenGraph(html: string, page_url: string): OpenGraph {
 	)
 
 	return {
-		title: clean(
-			values.get("og:title") ?? values.get("twitter:title") ?? title_tag.exec(head)?.[1],
-		),
+		title: clean(values.get("og:title") ?? values.get("twitter:title") ?? titleText(head)),
 		description: clean(
 			values.get("og:description") ??
 				values.get("twitter:description") ??
@@ -84,4 +81,69 @@ function resolveUrl(value: string, base: string): string | null {
 	} catch {
 		return null
 	}
+}
+
+/** Each `<meta ...>` tag up to max_tag_length long. One forward pass: `>` is searched again only past the last one found. */
+function metaTags(head: string): string[] {
+	const tags: string[] = []
+	const lower = head.toLowerCase()
+	let close = -1
+	let start = lower.indexOf("<meta")
+	while (start !== -1) {
+		const after = lower[start + 5]
+		if (after === undefined || !/[\s/>]/.test(after)) {
+			start = lower.indexOf("<meta", start + 5)
+			continue
+		}
+		if (close < start) close = lower.indexOf(">", start)
+		if (close === -1) break
+		if (close - start <= max_tag_length) tags.push(head.slice(start, close + 1))
+		start = lower.indexOf("<meta", start + 5)
+	}
+	return tags
+}
+
+/** The attributes of one tag, read left to right in linear time. */
+function readAttributes(tag: string): Map<string, string> {
+	const attributes = new Map<string, string>()
+	let index = 5
+	while (index < tag.length) {
+		if (!attribute_name.test(tag[index]!)) {
+			index += 1
+			continue
+		}
+		const name_start = index
+		while (index < tag.length && attribute_name.test(tag[index]!)) index += 1
+		const name = tag.slice(name_start, index).toLowerCase()
+		while (index < tag.length && space.test(tag[index]!)) index += 1
+		if (tag[index] !== "=") continue
+		index += 1
+		while (index < tag.length && space.test(tag[index]!)) index += 1
+		const quote = tag[index]
+		let value: string
+		if (quote === '"' || quote === "'") {
+			const end = tag.indexOf(quote, index + 1)
+			if (end === -1) break
+			value = tag.slice(index + 1, end)
+			index = end + 1
+		} else {
+			const value_start = index
+			while (index < tag.length && !/[\s"'>]/.test(tag[index]!)) index += 1
+			value = tag.slice(value_start, index)
+		}
+		if (!attributes.has(name)) attributes.set(name, value)
+	}
+	return attributes
+}
+
+/** The text of the first `<title>`, if its closing tag comes within max_title_length. */
+function titleText(head: string): string | undefined {
+	const lower = head.toLowerCase()
+	const open = lower.indexOf("<title")
+	if (open === -1) return undefined
+	const open_end = lower.indexOf(">", open)
+	if (open_end === -1) return undefined
+	const close = lower.indexOf("</title>", open_end)
+	if (close === -1 || close - open_end > max_title_length) return undefined
+	return head.slice(open_end + 1, close)
 }

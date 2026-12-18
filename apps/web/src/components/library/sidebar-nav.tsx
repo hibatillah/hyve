@@ -3,27 +3,21 @@
 import {
 	FolderIcon,
 	FoldersIcon,
-	ImportIcon,
 	InboxIcon,
 	LayoutGridIcon,
 	LogOutIcon,
-	PlugIcon,
 	PlusIcon,
-	PuzzleIcon,
 	Settings2Icon,
-	SparklesIcon,
-	UserIcon,
+	SettingsIcon,
 } from "lucide-react"
 import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
 import {
 	DropdownMenu,
 	DropdownMenuContent,
-	DropdownMenuGroup,
 	DropdownMenuItem,
-	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -70,12 +64,11 @@ export function SidebarNav({
 }) {
 	const pathname = usePathname()
 	const search_params = useSearchParams()
-	const router = useRouter()
 	const active_tags = search_params.getAll("tag")
 	const current_folder_id = pathname.startsWith("/folders/") ? pathname.split("/")[2] : null
 
 	return (
-		<Sidebar variant="floating">
+		<Sidebar>
 			<SidebarHeader className="gap-3">
 				<AddLinkButton folders={folders} defaultFolderId={current_folder_id} />
 				<CommandPalette folders={folders} tags={tags} />
@@ -141,6 +134,7 @@ export function SidebarNav({
 																render={
 																	<Link
 																		href={`/folders/${child.id}`}
+																		prefetch
 																		aria-current={
 																			current_folder_id === child.id ? "page" : undefined
 																		}
@@ -218,37 +212,18 @@ export function SidebarNav({
 								</span>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent side="top" align="start" className="w-56">
-								{/* Base UI requires a menu label to sit inside a group. */}
-								<DropdownMenuGroup>
-									<DropdownMenuLabel>Settings</DropdownMenuLabel>
-									<DropdownMenuItem render={<Link href="/settings/extension" />}>
-										<PuzzleIcon />
-										Browser extension
-									</DropdownMenuItem>
-									<DropdownMenuItem render={<Link href="/settings/descriptions" />}>
-										<SparklesIcon />
-										Descriptions
-									</DropdownMenuItem>
-									<DropdownMenuItem render={<Link href="/settings/mcp" />}>
-										<PlugIcon />
-										MCP
-									</DropdownMenuItem>
-									<DropdownMenuItem render={<Link href="/settings/import" />}>
-										<ImportIcon />
-										Import
-									</DropdownMenuItem>
-									<DropdownMenuItem render={<Link href="/settings/account" />}>
-										<UserIcon />
-										Account
-									</DropdownMenuItem>
-								</DropdownMenuGroup>
+								<DropdownMenuItem render={<Link href="/settings" />}>
+									<SettingsIcon />
+									Settings
+								</DropdownMenuItem>
 								<DropdownMenuSeparator />
 								<ThemeSubmenu />
 								<DropdownMenuSeparator />
 								<DropdownMenuItem
 									onClick={async () => {
 										await authClient.signOut()
-										router.push("/sign-in")
+										// A full load drops the pages the router kept, so nobody can go back to them.
+										window.location.assign("/sign-in")
 									}}
 								>
 									<LogOutIcon />
@@ -285,7 +260,8 @@ function NavLink({
 			<SidebarMenuButton
 				isActive={active}
 				className="text-sm [&_svg]:text-muted-foreground data-active:[&_svg]:text-foreground"
-				render={<Link href={href} aria-current={active ? "page" : undefined} />}
+				// prefetch: resolve the page's own data before the click, so the first visit is instant too.
+				render={<Link href={href} prefetch aria-current={active ? "page" : undefined} />}
 			>
 				{icon}
 				<span className="truncate">{label}</span>

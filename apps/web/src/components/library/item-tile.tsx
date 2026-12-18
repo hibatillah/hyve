@@ -1,11 +1,13 @@
 "use client"
 
-import { ExternalLinkIcon } from "lucide-react"
+import { ExternalLinkIcon, ImageIcon } from "lucide-react"
 import Image from "next/image"
 
 import { Button } from "@/components/ui/button"
 import type { GalleryItem } from "@/lib/services/items"
 import { cn } from "@/lib/utils"
+
+import { SourceAppBadge } from "./source-app-badge"
 
 /** A click opens the item's details; the corner link opens the original post. */
 export function ItemTile({
@@ -41,10 +43,13 @@ export function ItemTile({
 						unoptimized
 						className="block h-auto w-full bg-muted"
 					/>
-				) : (
+				) : item.kind === "link" ? (
 					<TextCard item={item} />
+				) : (
+					<PicturePlaceholder item={item} />
 				)}
 			</button>
+			{(item.thumbnail || item.kind !== "link") && <SourceAppBadge host={item.host} />}
 			<Button
 				size="icon-sm"
 				variant="secondary"
@@ -58,17 +63,33 @@ export function ItemTile({
 	)
 }
 
+/**
+ * A post whose picture isn't saved yet: a picture-shaped placeholder, so the post sits in the grid
+ * like the others instead of showing its raw link. Its aspect is post_placeholder_aspect.
+ */
+function PicturePlaceholder({ item }: { item: GalleryItem }) {
+	return (
+		<span className="flex aspect-4/5 w-full flex-col items-center justify-center gap-1.5 bg-muted px-4 text-center text-muted-foreground">
+			<ImageIcon className="mb-1 size-6" aria-hidden="true" />
+			<span className="text-xs">No picture yet</span>
+			<span className="max-w-full truncate font-mono text-xs opacity-70">{item.host}</span>
+		</span>
+	)
+}
+
 /** A page without a usable image shows its words instead of a screenshot. */
 function TextCard({ item }: { item: GalleryItem }) {
 	return (
 		<span className="flex min-h-36 flex-col gap-2 p-4">
-			<span className="font-mono text-xs text-muted-foreground">{item.host}</span>
+			<span className="flex items-center gap-2">
+				<SourceAppBadge host={item.host} inline />
+				<span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+					{item.host}
+				</span>
+			</span>
 			<span className="line-clamp-3 text-sm font-medium">{item.title ?? item.url}</span>
 			{item.excerpt && (
 				<span className="line-clamp-4 text-xs text-muted-foreground">{item.excerpt}</span>
-			)}
-			{item.kind !== "link" && (
-				<span className="mt-auto text-xs text-muted-foreground">No preview yet</span>
 			)}
 		</span>
 	)

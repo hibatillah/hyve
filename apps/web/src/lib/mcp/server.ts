@@ -26,7 +26,12 @@ import {
 } from "@/lib/services/search"
 import { listTags } from "@/lib/services/tags"
 
-export type McpDependencies = { items: ItemServices; search: SearchServices }
+export type McpDependencies = {
+	items: ItemServices
+	search: SearchServices
+	/** Called after a tool changed the user's library, so cached pages read it fresh. */
+	onLibraryChange?: (user_id: string) => void
+}
 
 /** A tool answer: the JSON as text for any client, plus structuredContent for clients that read it. */
 function answer<T extends Record<string, unknown>>(value: T) {
@@ -161,7 +166,11 @@ export function createHyveMcpServer(userId: string, dependencies: McpDependencie
 			annotations: { readOnlyHint: false, idempotentHint: true },
 		},
 		async (input) =>
-			guarded(async () => answer(await saveItemFromMcp(dependencies.items, userId, input))),
+			guarded(async () => {
+				const result = await saveItemFromMcp(dependencies.items, userId, input)
+				dependencies.onLibraryChange?.(userId)
+				return answer(result)
+			}),
 	)
 
 	return server

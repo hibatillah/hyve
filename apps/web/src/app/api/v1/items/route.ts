@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server"
 import { apiError, apiJson, apiUser } from "@/lib/api"
 import { item_services } from "@/lib/app-services"
 import { isForeignKeyViolation } from "@/lib/db/errors"
-import { describeAfterResponse } from "@/lib/describe-trigger"
+import { describeAfterResponse, expireLibrary } from "@/lib/describe-trigger"
 import {
 	InvalidThumbnailError,
 	max_thumbnail_upload_bytes,
@@ -74,7 +74,8 @@ export async function POST(request: NextRequest) {
 			parsed.data,
 			new Uint8Array(await thumbnail.arrayBuffer()),
 		)
-		if (result.status !== "already_saved") describeAfterResponse([result.itemId])
+		if (result.status !== "already_saved") describeAfterResponse(user.userId, [result.itemId])
+		expireLibrary(user.userId)
 		return apiJson(result, result.status === "saved" ? 201 : 200)
 	} catch (error) {
 		if (error instanceof InvalidUrlError) return apiError(400, "invalid_url", error.message)

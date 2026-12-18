@@ -1,8 +1,9 @@
 "use server"
 
-import { refresh } from "next/cache"
+import { updateTag } from "next/cache"
 import { z } from "zod"
 
+import { libraryTag } from "@/lib/cache-tags"
 import { db } from "@/lib/db"
 import { describeAfterResponse } from "@/lib/describe-trigger"
 import { NotFoundError } from "@/lib/services/folders"
@@ -20,7 +21,7 @@ export async function renameTagAction(input: unknown): Promise<ActionResult<null
 	if (!parsed.success) return validationError(parsed.error)
 	try {
 		await renameTag(db, user_id, parsed.data.tagId, parsed.data.name)
-		refresh()
+		updateTag(libraryTag(user_id))
 		return { data: null }
 	} catch (error) {
 		return knownTagError(error)
@@ -48,8 +49,8 @@ export async function deleteTagAction(input: unknown): Promise<ActionResult<{ it
 			parsed.data.tagId,
 			parsed.data.choice,
 		)
-		if (parsed.data.choice.kind === "retag") describeAfterResponse(item_ids)
-		refresh()
+		if (parsed.data.choice.kind === "retag") describeAfterResponse(user_id, item_ids)
+		updateTag(libraryTag(user_id))
 		return { data: { items: item_ids.length } }
 	} catch (error) {
 		return knownTagError(error)

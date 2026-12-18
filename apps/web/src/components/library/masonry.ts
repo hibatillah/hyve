@@ -1,7 +1,7 @@
 export type MasonryEntry = { id: string; aspectRatio: number | null }
 
 export const column_min_width = 210
-export const column_gap = 8
+export const column_gap = 12
 // Narrowest column allowed while the details panel squeezes the gallery.
 export const compact_column_min_width = 140
 const text_card_height = 150

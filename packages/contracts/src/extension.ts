@@ -79,7 +79,14 @@ export type ExtensionRequest =
 
 export type ExtensionReadLinkResponse =
 	| { post: ReadPost }
-	| { error: { code: "read_failed" | "unsupported" | "signed_out"; message: string } }
+	| {
+			error: {
+				code: "read_failed" | "unsupported" | "signed_out"
+				message: string
+				/** The site reader's own failure, when it ran: reported to Settings › Browser extension. */
+				reader?: { code: "post_not_found" | "image_not_found"; selector: string }
+			}
+	  }
 
 export type ExtensionSaveImagesResponse =
 	| { results: ExtensionSaveResult[]; failed: number }

@@ -36,3 +36,23 @@ test("ignores an image link that is not http(s)", () => {
 test("decodes numeric and named entities", () => {
 	expect(decodeEntities("It&#39;s &quot;x&quot; &#x2014; &lt;b&gt;")).toBe(`It's "x" — <b>`)
 })
+
+test("a crafted page parses in linear time", () => {
+	const letters = "a".repeat(450_000)
+	const pages = [
+		`<meta ${letters}>`,
+		"<meta ".repeat(90_000),
+		"<title>".repeat(70_000),
+		`<meta content=${letters}`,
+	]
+	for (const page of pages) {
+		const started = performance.now()
+		parseOpenGraph(page, "https://example.com")
+		expect(performance.now() - started).toBeLessThan(500)
+	}
+})
+
+test("keeps the first value of a repeated attribute and reads unquoted values", () => {
+	const html = `<meta property=og:title content=First content="Second">`
+	expect(parseOpenGraph(html, "https://example.com").title).toBe("First")
+})

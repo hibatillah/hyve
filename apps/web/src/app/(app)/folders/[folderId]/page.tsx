@@ -1,5 +1,4 @@
-import { ChevronRightIcon, FolderPlusIcon, PencilIcon } from "lucide-react"
-import Link from "next/link"
+import { FolderPlusIcon, PencilIcon } from "lucide-react"
 import { notFound } from "next/navigation"
 
 import { FolderCard } from "@/components/library/folder-card"
@@ -43,72 +42,43 @@ async function FolderContent({ params, searchParams }: PageProps<"/folders/[fold
 	const summary = sidebar.folders.find((option) => option.id === folder.id)
 	const subfolders = sidebar.folders.filter((option) => option.parentId === folder.id)
 	const peeks = subfolders.length > 0 ? await getFolderPeeks() : new Map<string, string[]>()
-	const shown_count = own_only ? (summary?.itemCount ?? 0) : (summary?.totalItemCount ?? 0)
 
 	return (
 		<>
-			<header className="flex flex-col gap-2">
-				{folder.parent && (
-					<nav aria-label="Breadcrumb">
-						<ol className="flex items-center gap-1 text-sm text-muted-foreground">
-							<li>
-								<Link href="/folders" className="hover:text-foreground">
-									Folders
-								</Link>
-							</li>
-							<ChevronRightIcon className="size-3.5" aria-hidden="true" />
-							<li>
-								<Link href={`/folders/${folder.parent.id}`} className="hover:text-foreground">
-									{folder.parent.name}
-								</Link>
-							</li>
-						</ol>
-					</nav>
+			<h1 className="sr-only">{folder.name}</h1>
+			{/* The sidebar shows where this folder sits, so the page keeps only its buttons. */}
+			<div className="flex items-center justify-end gap-2">
+				{!folder.parentId && (
+					<FolderDialog
+						folders={sidebar.folders}
+						defaultParentId={folder.id}
+						trigger={
+							<Button variant="outline" size="sm">
+								<FolderPlusIcon />
+								New subfolder
+							</Button>
+						}
+					/>
 				)}
-				<div className="flex flex-wrap items-baseline justify-between gap-2">
-					<div className="flex items-baseline gap-2.5">
-						<h1 className="text-xl font-semibold tracking-tight">{folder.name}</h1>
-						<span className="font-mono text-xs text-muted-foreground tabular-nums">
-							{plural(shown_count, "item")}
-						</span>
-					</div>
-					<div className="flex items-center gap-2">
-						{!folder.parentId && (
-							<FolderDialog
-								folders={sidebar.folders}
-								defaultParentId={folder.id}
-								trigger={
-									<Button variant="outline" size="sm">
-										<FolderPlusIcon />
-										New subfolder
-									</Button>
-								}
-							/>
-						)}
-						<FolderDialog
-							folder={{
-								id: folder.id,
-								name: folder.name,
-								description: folder.description,
-								startingTags: folder.startingTags.map((tag) => tag.name),
-								itemCount: summary?.totalItemCount ?? 0,
-								parentId: folder.parentId,
-								subfolderCount: subfolders.length,
-							}}
-							folders={sidebar.folders}
-							trigger={
-								<Button variant="outline" size="sm">
-									<PencilIcon />
-									Edit folder
-								</Button>
-							}
-						/>
-					</div>
-				</div>
-				{folder.description && (
-					<p className="max-w-prose text-sm text-muted-foreground">{folder.description}</p>
-				)}
-			</header>
+				<FolderDialog
+					folder={{
+						id: folder.id,
+						name: folder.name,
+						description: folder.description,
+						startingTags: folder.startingTags.map((tag) => tag.name),
+						itemCount: summary?.totalItemCount ?? 0,
+						parentId: folder.parentId,
+						subfolderCount: subfolders.length,
+					}}
+					folders={sidebar.folders}
+					trigger={
+						<Button variant="outline" size="sm">
+							<PencilIcon />
+							Edit folder
+						</Button>
+					}
+				/>
+			</div>
 
 			{subfolders.length > 0 && (
 				<section aria-label="Subfolders" className="flex flex-col gap-3">

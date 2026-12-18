@@ -8,10 +8,11 @@ import {
 	saveLinkInput,
 	updateItemTextInput,
 } from "@hyve/contracts"
-import { refresh } from "next/cache"
+import { updateTag } from "next/cache"
 import { after } from "next/server"
 
 import { item_services } from "@/lib/app-services"
+import { libraryTag } from "@/lib/cache-tags"
 import { db } from "@/lib/db"
 import { isForeignKeyViolation } from "@/lib/db/errors"
 import { describeAfterResponse } from "@/lib/describe-trigger"
@@ -38,8 +39,8 @@ export async function saveLinkAction(input: unknown): Promise<ActionResult<SaveL
 	try {
 		const { withoutPreview: without_preview, ...link } = parsed.data
 		const result = await saveLink(item_services, user_id, link, { askExtension: !without_preview })
-		if (result.status === "saved") describeAfterResponse([result.itemId])
-		if (result.status !== "needs_extension") refresh()
+		if (result.status === "saved") describeAfterResponse(user_id, [result.itemId])
+		if (result.status !== "needs_extension") updateTag(libraryTag(user_id))
 		return { data: result }
 	} catch (error) {
 		if (error instanceof InvalidUrlError) return { error: "That link isn't valid." }
@@ -63,7 +64,7 @@ export async function moveItemAction(input: unknown): Promise<ActionResult<null>
 		if (isForeignKeyViolation(error)) return { error: "That folder doesn't exist anymore." }
 		throw error
 	}
-	refresh()
+	updateTag(libraryTag(user_id))
 	return { data: null }
 }
 
@@ -78,6 +79,7 @@ export async function updateItemTextAction(input: unknown): Promise<ActionResult
 		if (error instanceof NotFoundError) return { error: "That item doesn't exist anymore." }
 		throw error
 	}
+	updateTag(libraryTag(user_id))
 	return { data: null }
 }
 
@@ -91,7 +93,7 @@ export async function deleteItemAction(itemId: string): Promise<ActionResult<nul
 		if (error instanceof NotFoundError) return { error: "That item doesn't exist anymore." }
 		throw error
 	}
-	refresh()
+	updateTag(libraryTag(user_id))
 	return { data: null }
 }
 
@@ -104,7 +106,7 @@ export async function addItemTagAction(
 	if (!parsed.success) return validationError(parsed.error)
 	try {
 		const tag = await addTagToItem(db, user_id, parsed.data.itemId, parsed.data.name)
-		refresh()
+		updateTag(libraryTag(user_id))
 		return { data: tag }
 	} catch (error) {
 		if (error instanceof InvalidTagError) return { error: error.message }
@@ -119,6 +121,6 @@ export async function removeItemTagAction(input: unknown): Promise<ActionResult<
 	const parsed = removeItemTagInput.safeParse(input)
 	if (!parsed.success) return validationError(parsed.error)
 	await removeTagFromItem(db, user_id, parsed.data.itemId, parsed.data.tagId)
-	refresh()
+	updateTag(libraryTag(user_id))
 	return { data: null }
 }

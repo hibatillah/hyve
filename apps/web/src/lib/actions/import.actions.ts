@@ -1,8 +1,9 @@
 "use server"
 
-import { refresh } from "next/cache"
+import { updateTag } from "next/cache"
 import { z } from "zod"
 
+import { libraryTag } from "@/lib/cache-tags"
 import { db } from "@/lib/db"
 import { isForeignKeyViolation } from "@/lib/db/errors"
 import {
@@ -50,7 +51,7 @@ export async function finishInstagramImportAction(
 	const parsed = id.safeParse(run_id)
 	if (!parsed.success) return { error: "Invalid run" }
 	const run = await finishImportRun(db, user_id, parsed.data)
-	refresh()
+	updateTag(libraryTag(user_id))
 	return {
 		data: { created: run.created, skippedDuplicate: run.skippedDuplicate, failed: run.failed },
 	}

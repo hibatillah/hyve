@@ -4,7 +4,6 @@ import { useInfiniteQuery } from "@tanstack/react-query"
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react"
 import { useEffect, useRef, useState } from "react"
 
-import { Skeleton } from "@/components/ui/skeleton"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { ease_drawer, ease_out } from "@/lib/motion"
 import type { GalleryItem, ItemPage } from "@/lib/services/items"
@@ -15,9 +14,10 @@ import { ItemContextMenu } from "./item-context-menu"
 import { ItemDetails, ItemDetailsSheet } from "./item-details"
 import { ItemTile } from "./item-tile"
 import { column_gap, columnCountBesidePanel, columnCountFor, placeInColumns } from "./masonry"
+import { MasonrySkeleton } from "./masonry-skeleton"
 
-// The panel is w-96 (384 px) plus a 16 px gap: the pr-100 padding on the gallery.
-const panel_reserved_width = 400
+// The panel is as wide as the left sidebar (--sidebar-width, 16rem = 256 px), flush with the edge.
+const panel_reserved_width = 256
 const panel_transition = { duration: 0.3, ease: ease_drawer }
 
 export type GalleryScope =
@@ -135,7 +135,7 @@ export function Gallery({
 
 	return (
 		<div ref={row} className="flex min-h-0 flex-1">
-			<div className={cn("min-w-0 flex-1", panel_open && "pr-100")}>
+			<div className={cn("min-w-0 flex-1", panel_open && "pr-(--sidebar-width)")}>
 				{items.length === 0 ? (
 					<p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
 						{emptyMessage}
@@ -165,7 +165,7 @@ export function Gallery({
 					<motion.aside
 						key="item-details"
 						aria-label="Item details"
-						className="fixed inset-y-2 right-2 z-20 w-96 overflow-y-auto rounded-lg bg-sidebar shadow-sm ring-1 ring-sidebar-border"
+						className="fixed inset-y-0 right-0 z-20 w-(--sidebar-width) [scrollbar-width:none] overflow-y-auto border-l bg-sidebar [&::-webkit-scrollbar]:hidden"
 						// Reduced motion keeps a fade; otherwise the panel only slides, in step with the tiles.
 						initial={reduce_motion ? { opacity: 0 } : { x: "100%" }}
 						animate={{ x: 0, opacity: 1, transition: panel_transition }}
@@ -209,38 +209,43 @@ function Masonry({
 		column_count > 0 ? (width - column_gap * (column_count - 1)) / column_count : 0
 	const entries = items.map((item) => ({
 		...item,
-		aspectRatio: item.thumbnail ? item.thumbnail.width / item.thumbnail.height : null,
+		// A post without its picture shows a 4:5 placeholder (ItemTile), so it is placed at that height.
+		aspectRatio: item.thumbnail
+			? item.thumbnail.width / item.thumbnail.height
+			: item.kind === "link"
+				? null
+				: 4 / 5,
 	}))
 	const columns = column_count > 0 ? placeInColumns(entries, column_count, column_width) : []
 
 	return (
 		<LayoutGroup>
-			<div className="flex items-start gap-2">
-				{column_count === 0
-					? Array.from({ length: 4 }, (_, index) => (
-							<Skeleton key={index} className="h-48 flex-1" />
-						))
-					: columns.map((column, index) => (
-							<div key={index} className="flex min-w-0 flex-1 flex-col gap-2">
-								{column.map((item) => (
-									// A tile that changes column remounts; the shared layout id lets it glide there instead of jumping.
-									<motion.div key={item.id} layoutId={item.id} transition={panel_transition}>
-										<ItemContextMenu
+			{column_count === 0 ? (
+				<MasonrySkeleton tileCount={8} />
+			) : (
+				<div className="flex items-start gap-3">
+					{columns.map((column, index) => (
+						<div key={index} className="flex min-w-0 flex-1 flex-col gap-3">
+							{column.map((item) => (
+								// A tile that changes column remounts; the shared layout id lets it glide there instead of jumping.
+								<motion.div key={item.id} layoutId={item.id} transition={panel_transition}>
+									<ItemContextMenu
+										item={item}
+										folders={folders}
+										onOpenDetails={() => item.id !== selectedId && onSelect(item.id)}
+									>
+										<ItemTile
 											item={item}
-											folders={folders}
-											onOpenDetails={() => item.id !== selectedId && onSelect(item.id)}
-										>
-											<ItemTile
-												item={item}
-												selected={item.id === selectedId}
-												onSelect={() => onSelect(item.id)}
-											/>
-										</ItemContextMenu>
-									</motion.div>
-								))}
-							</div>
-						))}
-			</div>
+											selected={item.id === selectedId}
+											onSelect={() => onSelect(item.id)}
+										/>
+									</ItemContextMenu>
+								</motion.div>
+							))}
+						</div>
+					))}
+				</div>
+			)}
 		</LayoutGroup>
 	)
 }

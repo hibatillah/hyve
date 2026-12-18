@@ -1,8 +1,9 @@
 "use server"
 
-import { refresh } from "next/cache"
+import { updateTag } from "next/cache"
 import { z } from "zod"
 
+import { libraryTag } from "@/lib/cache-tags"
 import { db } from "@/lib/db"
 import { resolveExtensionError } from "@/lib/services/extension"
 import { NotFoundError } from "@/lib/services/folders"
@@ -21,6 +22,6 @@ export async function resolveExtensionErrorAction(errorId: unknown): Promise<Act
 		if (error instanceof NotFoundError) return { error: "That report doesn't exist anymore." }
 		throw error
 	}
-	refresh()
+	updateTag(libraryTag(user_id))
 	return { data: null }
 }

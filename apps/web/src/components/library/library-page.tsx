@@ -1,50 +1,43 @@
 import { Suspense, ViewTransition } from "react"
 
 import { SidebarTrigger } from "@/components/ui/sidebar"
-import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 
-/** The content column: a page title row, then the page's own content. */
+import { MasonrySkeleton } from "./masonry-skeleton"
+
+/**
+ * The content column: a compact bar with the page's buttons, then the page's own content. The
+ * sidebar already says where you are, so the page name is only an h1 for screen readers.
+ */
 export function LibraryPage({
 	title,
+	actions,
+	fallback = <GallerySkeleton />,
 	children,
 }: {
-	title: React.ReactNode
+	/** The page's name, read by screen readers; null when the content renders its own h1. */
+	title: string | null
+	actions?: React.ReactNode
+	/** Shown while the content loads; defaults to the gallery's columns. */
+	fallback?: React.ReactNode
 	children: React.ReactNode
 }) {
 	return (
 		// Pages render this (layouts never re-enter), so moving between library pages crossfades the content while the sidebar stays put.
 		<ViewTransition enter="page-enter" exit="page-exit" default="none">
-			<div className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-10">
-				<div className="flex items-center gap-2">
+			<div className="flex flex-1 flex-col gap-3 p-3">
+				{title && <h1 className="sr-only">{title}</h1>}
+				{/* Without buttons the bar only holds the phone's sidebar trigger. */}
+				<div className={cn("flex items-center gap-2", !actions && "md:hidden")}>
 					<SidebarTrigger className="md:hidden" />
-					{title}
+					{actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
 				</div>
-				<Suspense fallback={<GallerySkeleton />}>{children}</Suspense>
+				<Suspense fallback={fallback}>{children}</Suspense>
 			</div>
 		</ViewTransition>
 	)
 }
 
 export function GallerySkeleton() {
-	return (
-		<div className="flex gap-2" aria-busy="true" aria-label="Loading">
-			{Array.from({ length: 4 }, (_, index) => (
-				<div key={index} className="flex flex-1 flex-col gap-2">
-					<Skeleton className="h-56" />
-					<Skeleton className="h-36" />
-				</div>
-			))}
-		</div>
-	)
-}
-
-export function PageHeading({ children, count }: { children: React.ReactNode; count?: string }) {
-	return (
-		<div className="flex items-baseline gap-2.5">
-			<h1 className="text-xl font-semibold tracking-tight">{children}</h1>
-			{count && (
-				<span className="font-mono text-xs text-muted-foreground tabular-nums">{count}</span>
-			)}
-		</div>
-	)
+	return <MasonrySkeleton />
 }

@@ -13,13 +13,22 @@ export default function LibraryLayout({ children }: LayoutProps<"/">) {
 		<QueryProvider>
 			<ExtensionIdProvider extensionId={env.EXTENSION_ID ?? null}>
 				<RefreshOnFocus />
-				<SidebarProvider>
-					<Suspense fallback={<Skeleton className="hidden w-64 shrink-0 rounded-none md:block" />}>
+				<SidebarProvider className="bg-content">
+					<Suspense fallback={<SidebarSkeleton />}>
 						<AppSidebar />
 					</Suspense>
-					<SidebarInset className="bg-content">{children}</SidebarInset>
+					<SidebarInset className="bg-transparent">{children}</SidebarInset>
 				</SidebarProvider>
 			</ExtensionIdProvider>
 		</QueryProvider>
+	)
+}
+
+// Matches the sidebar: same width, full height.
+function SidebarSkeleton() {
+	return (
+		<div className="sticky top-0 hidden h-svh w-(--sidebar-width) shrink-0 border-r md:block">
+			<Skeleton className="size-full rounded-none" />
+		</div>
 	)
 }

@@ -1,9 +1,9 @@
 import { PlusIcon } from "lucide-react"
 import type { Metadata } from "next"
 
-import { FolderCard } from "@/components/library/folder-card"
+import { FolderCard, FolderCardSkeleton } from "@/components/library/folder-card"
 import { FolderDialog } from "@/components/library/folder-dialog"
-import { LibraryPage, PageHeading } from "@/components/library/library-page"
+import { LibraryPage } from "@/components/library/library-page"
 import { Button } from "@/components/ui/button"
 import { getFolderPeeks, getSidebarData } from "@/lib/data/library.data"
 
@@ -12,22 +12,35 @@ export const metadata: Metadata = { title: "Folders" }
 export default function FoldersPage() {
 	return (
 		<LibraryPage
-			title={
-				<div className="flex flex-1 items-center justify-between gap-2">
-					<PageHeading>Folders</PageHeading>
-					<FolderDialog
-						trigger={
-							<Button>
-								<PlusIcon />
-								New folder
-							</Button>
-						}
-					/>
-				</div>
+			title="Folders"
+			actions={
+				<FolderDialog
+					trigger={
+						<Button size="sm">
+							<PlusIcon />
+							New folder
+						</Button>
+					}
+				/>
 			}
+			fallback={<FolderCardsSkeleton />}
 		>
 			<FolderCards />
 		</LibraryPage>
+	)
+}
+
+const folder_grid = "grid grid-cols-[repeat(auto-fill,minmax(15.5rem,1fr))] gap-x-4 gap-y-6"
+
+function FolderCardsSkeleton() {
+	return (
+		<ul className={folder_grid} aria-busy="true" aria-label="Loading folders">
+			{Array.from({ length: 4 }, (_, index) => (
+				<li key={index}>
+					<FolderCardSkeleton />
+				</li>
+			))}
+		</ul>
 	)
 }
 
@@ -44,11 +57,7 @@ async function FolderCards() {
 	const top_level = folders.filter((folder) => folder.parentId === null)
 	return (
 		<>
-			<p className="-mt-2 max-w-160 text-sm text-muted-foreground">
-				A folder’s description and starting tags will guide how saved items are described and
-				tagged.
-			</p>
-			<ul className="grid grid-cols-[repeat(auto-fill,minmax(15.5rem,1fr))] gap-x-4 gap-y-6 pt-1">
+			<ul className={folder_grid}>
 				{top_level.map((folder) => (
 					<li key={folder.id}>
 						<FolderCard

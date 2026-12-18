@@ -30,6 +30,7 @@ export async function readLinkInBackgroundTab(url: string): Promise<ExtensionRea
 	try {
 		await waitForLoad(tab_id)
 		let last_failure = "The post did not appear on the page"
+		let reader_failure: { code: "post_not_found" | "image_not_found"; selector: string } | undefined
 		// Sites render posts after load, so the read is retried until the post's images show up.
 		for (let attempt = 0; attempt < read_attempts; attempt += 1) {
 			const result = await chrome.tabs
@@ -38,10 +39,15 @@ export async function readLinkInBackgroundTab(url: string): Promise<ExtensionRea
 			if (result && "post" in result && result.post.imageUrls.length > 0) {
 				return { post: result.post }
 			}
-			if (result && "error" in result) last_failure = result.error.message
+			if (result && "error" in result) {
+				last_failure = result.error.message
+				if (result.error.code === "post_not_found" || result.error.code === "image_not_found") {
+					reader_failure = { code: result.error.code, selector: result.error.selector }
+				}
+			}
 			await sleep(read_interval_ms)
 		}
-		return { error: { code: "read_failed", message: last_failure } }
+		return { error: { code: "read_failed", message: last_failure, reader: reader_failure } }
 	} catch (error) {
 		return { error: { code: "read_failed", message: String(error).slice(0, 500) } }
 	} finally {

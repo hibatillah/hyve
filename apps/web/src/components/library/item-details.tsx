@@ -77,7 +77,7 @@ export function ItemDetails({
 	}
 
 	return (
-		<div className="flex flex-col p-4">
+		<div className="flex flex-col p-2">
 			{/* Preview first: the image, the way back to the post, and where and when it was saved. */}
 			<div className="flex flex-col gap-2">
 				{item.thumbnail && (

@@ -1,11 +1,12 @@
 "use server"
 
 import { and, eq } from "drizzle-orm"
-import { refresh } from "next/cache"
+import { updateTag } from "next/cache"
 import { headers } from "next/headers"
 import { z } from "zod"
 
 import { auth } from "@/lib/auth"
+import { libraryTag } from "@/lib/cache-tags"
 import { db } from "@/lib/db"
 import { oauthAccessToken, oauthConsent, oauthRefreshToken } from "@/lib/db/schema"
 import { getUserId } from "@/lib/session"
@@ -37,6 +38,6 @@ export async function revokeMcpClientAction(consent_id: unknown): Promise<Action
 		.where(
 			and(eq(oauthAccessToken.userId, user_id), eq(oauthAccessToken.clientId, consent.clientId)),
 		)
-	refresh()
+	updateTag(libraryTag(user_id))
 	return { data: null }
 }

@@ -1,11 +1,12 @@
 import "server-only"
 
 import { desc, eq } from "drizzle-orm"
-import { cache } from "react"
+import { cacheLife, cacheTag } from "next/cache"
 
 import { embedder, embedding_budget, vision_model } from "@/lib/ai"
 import { item_services } from "@/lib/app-services"
 import { mcpResource } from "@/lib/auth-config"
+import { libraryTag } from "@/lib/cache-tags"
 import { db } from "@/lib/db"
 import { oauthClient, oauthConsent } from "@/lib/db/schema"
 import { env } from "@/lib/env"
@@ -23,9 +24,21 @@ import {
 import { listTags } from "@/lib/services/tags"
 import { requireUserId } from "@/lib/session"
 
-/** Everything the left sidebar shows, read once per request. */
-export const getSidebarData = cache(async () => {
-	const user_id = await requireUserId()
+/*
+ * Each exported read resolves the user from the session, then calls an unexported cached read
+ * keyed by that user id, so no caller can ask for another user's data. The cached reads share the
+ * user's library tag and the "library" profile (next.config.ts): the browser keeps them for
+ * 5 minutes, the server refreshes them after a minute, and any write expires them at once.
+ */
+
+export async function getSidebarData() {
+	return cachedSidebarData(await requireUserId())
+}
+
+async function cachedSidebarData(user_id: string) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
 	const [folders, tags, inbox_count, item_count] = await Promise.all([
 		listFolders(db, user_id),
 		listTags(db, user_id),
@@ -33,36 +46,66 @@ export const getSidebarData = cache(async () => {
 		countItems(db, user_id),
 	])
 	return { folders, tags, inboxCount: inbox_count, itemCount: item_count }
-})
+}
 
 export async function getFolderPageData(folderId: string) {
-	const user_id = await requireUserId()
+	return cachedFolderPageData(await requireUserId(), folderId)
+}
+
+async function cachedFolderPageData(user_id: string, folder_id: string) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
 	const [found, tags] = await Promise.all([
-		getFolder(db, user_id, folderId),
-		listTags(db, user_id, { folderId }),
+		getFolder(db, user_id, folder_id),
+		listTags(db, user_id, { folderId: folder_id }),
 	])
 	return found ? { folder: found, tags } : null
 }
 
 export async function getFirstItemPage(scope: ItemScope, tagIds: string[]) {
-	const user_id = await requireUserId()
-	return listItems(item_services, user_id, { scope, tagIds })
+	return cachedFirstItemPage(await requireUserId(), scope, tagIds)
+}
+
+async function cachedFirstItemPage(user_id: string, scope: ItemScope, tag_ids: string[]) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
+	return listItems(item_services, user_id, { scope, tagIds: tag_ids })
 }
 
 export async function getExtensionErrors() {
-	const user_id = await requireUserId()
+	return cachedExtensionErrors(await requireUserId())
+}
+
+async function cachedExtensionErrors(user_id: string) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
 	return listExtensionErrors(db, user_id)
 }
 
 /** Up to three recent thumbnails per folder ("" for Inbox), shown peeking out of the folder cards. */
 export async function getFolderPeeks(options: { rollUp?: boolean } = {}) {
-	const user_id = await requireUserId()
-	return recentThumbnailsByFolder(item_services, user_id, options)
+	return cachedFolderPeeks(await requireUserId(), options.rollUp ?? false)
+}
+
+async function cachedFolderPeeks(user_id: string, roll_up: boolean) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
+	return recentThumbnailsByFolder(item_services, user_id, { rollUp: roll_up })
 }
 
 /** Settings › Descriptions: queue counts, stopped jobs and today's embedding use. */
 export async function getDescriptionSettings() {
-	const user_id = await requireUserId()
+	return cachedDescriptionSettings(await requireUserId())
+}
+
+async function cachedDescriptionSettings(user_id: string) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
 	const [counts, stopped, embeddings_today] = await Promise.all([
 		descriptionCounts(db, user_id),
 		listStoppedJobs(db, user_id),
@@ -80,7 +123,13 @@ export async function getDescriptionSettings() {
 
 /** Settings › MCP: the endpoint to add to a client, and the clients this user has allowed. */
 export async function getMcpSettings() {
-	const user_id = await requireUserId()
+	return cachedMcpSettings(await requireUserId())
+}
+
+async function cachedMcpSettings(user_id: string) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
 	const connections = await db
 		.select({
 			id: oauthConsent.id,
@@ -98,7 +147,13 @@ export async function getMcpSettings() {
 
 /** Settings › Import: saved collection mappings and the sync queue's state. */
 export async function getImportSettings() {
-	const user_id = await requireUserId()
+	return cachedImportSettings(await requireUserId())
+}
+
+async function cachedImportSettings(user_id: string) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
 	const [mappings, sync] = await Promise.all([
 		listImportMappings(db, user_id),
 		syncCounts(db, user_id, new Date()),
@@ -107,6 +162,12 @@ export async function getImportSettings() {
 }
 
 export async function getAccountSettings() {
-	const user_id = await requireUserId()
+	return cachedAccountSettings(await requireUserId())
+}
+
+async function cachedAccountSettings(user_id: string) {
+	"use cache"
+	cacheLife("library")
+	cacheTag(libraryTag(user_id))
 	return accountCounts(db, user_id)
 }

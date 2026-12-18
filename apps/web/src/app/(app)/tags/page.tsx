@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 
-import { LibraryPage, PageHeading } from "@/components/library/library-page"
+import { LibraryPage } from "@/components/library/library-page"
 import { TagRowActions } from "@/components/library/tag-row-actions"
 import { getSidebarData } from "@/lib/data/library.data"
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Tags" }
 
 export default function TagsPage() {
 	return (
-		<LibraryPage title={<PageHeading>Tags</PageHeading>}>
+		<LibraryPage title="Tags">
 			<TagList />
 		</LibraryPage>
 	)
@@ -19,10 +19,6 @@ async function TagList() {
 	const { tags } = await getSidebarData()
 	return (
 		<div className="flex max-w-3xl flex-col gap-3">
-			<p className="-mt-2 text-sm text-muted-foreground">
-				Tags are shared by every folder. Rename one, merge two that mean the same, or delete one:
-				its items are never deleted.
-			</p>
 			{tags.length === 0 ? (
 				<p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
 					No tags yet.

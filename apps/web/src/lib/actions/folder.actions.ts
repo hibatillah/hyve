@@ -1,9 +1,10 @@
 "use server"
 
 import { deleteFolderInput, folderInput } from "@hyve/contracts"
-import { refresh } from "next/cache"
+import { updateTag } from "next/cache"
 import { z } from "zod"
 
+import { libraryTag } from "@/lib/cache-tags"
 import { db } from "@/lib/db"
 import {
 	createFolder,
@@ -25,7 +26,7 @@ export async function createFolderAction(input: unknown): Promise<ActionResult<{
 	if (!parsed.success) return validationError(parsed.error)
 	try {
 		const created = await createFolder(db, user_id, parsed.data)
-		refresh()
+		updateTag(libraryTag(user_id))
 		return { data: { id: created.id } }
 	} catch (error) {
 		return knownFolderError(error)
@@ -42,7 +43,7 @@ export async function updateFolderAction(
 	if (!parsed.success) return validationError(parsed.error)
 	try {
 		await updateFolder(db, user_id, z.string().min(1).parse(folderId), parsed.data)
-		refresh()
+		updateTag(libraryTag(user_id))
 		return { data: null }
 	} catch (error) {
 		return knownFolderError(error)
@@ -64,7 +65,7 @@ export async function deleteFolderAction(
 			moveTo: parsed.data.moveTo,
 			subfolders: parsed.data.subfolders,
 		})
-		refresh()
+		updateTag(libraryTag(user_id))
 		return { data: result }
 	} catch (error) {
 		if ((error as { cause?: { code?: string } }).cause?.code === "23503") {
