@@ -1,17 +1,18 @@
 //! Turns a plain window into a popup of another one: placed beside it, on top of it, never focused.
 
 use windows::Win32::{
-    Foundation::{HWND, POINT, RECT},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::{
         Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND, DwmSetWindowAttribute},
         Gdi::{ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint},
     },
     UI::{
         HiDpi::GetDpiForWindow,
+        Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::{
             GWL_EXSTYLE, GWLP_HWNDPARENT, GetClientRect, GetWindowLongPtrW, GetWindowRect, HWND_NOTOPMOST,
-            SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
-            WS_EX_TOOLWINDOW,
+            MA_NOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos,
+            WM_MOUSEACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         },
     },
 };
@@ -31,9 +32,33 @@ fn inside(anchor: (i32, i32), size: (i32, i32), area: (i32, i32, i32, i32)) -> (
     (x, y.max(area.1 + MARGIN))
 }
 
+/// Stops a press on `popup` from taking focus from its owner.
+///
+/// `WS_EX_NOACTIVATE` is not enough: GPUI answers `WM_MOUSEACTIVATE` itself and asks to be activated.
+fn never_activate(popup: HWND) {
+    if !unsafe { SetWindowSubclass(popup, Some(refuse_activation), 1, 0) }.as_bool() {
+        log::warn!(target: "hyve", "popup may take focus when pressed");
+    }
+}
+
+unsafe extern "system" fn refuse_activation(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    if message == WM_MOUSEACTIVATE {
+        return LRESULT(MA_NOACTIVATE as isize);
+    }
+    unsafe { DefSubclassProc(window, message, wparam, lparam) }
+}
+
 /// Shows `popup` at `anchor`, given with `size` in the logical pixels of `owner`'s client area.
 pub fn show(popup: isize, owner: isize, anchor: (f32, f32), size: (f32, f32), rounded: bool, zoom: f32) {
     let (popup, owner) = (handle(popup), handle(owner));
+    never_activate(popup);
     unsafe {
         let style = GetWindowLongPtrW(popup, GWL_EXSTYLE) | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
         SetWindowLongPtrW(popup, GWL_EXSTYLE, style);
@@ -86,7 +111,42 @@ pub fn show(popup: isize, owner: isize, anchor: (f32, f32), size: (f32, f32), ro
 
 #[cfg(test)]
 mod tests {
-    use super::inside;
+    use super::{inside, never_activate};
+    use windows::{
+        Win32::{
+            Foundation::{LPARAM, WPARAM},
+            UI::WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, MA_NOACTIVATE, SendMessageW, WINDOW_EX_STYLE, WM_MOUSEACTIVATE,
+                WS_POPUP,
+            },
+        },
+        core::w,
+    };
+
+    #[test]
+    fn a_press_does_not_activate_a_popup() {
+        unsafe {
+            let window = CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                None,
+                WS_POPUP,
+                0,
+                0,
+                10,
+                10,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("a window");
+            never_activate(window);
+            let answer = SendMessageW(window, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0)));
+            let _ = DestroyWindow(window);
+            assert_eq!(answer.0, MA_NOACTIVATE as isize);
+        }
+    }
 
     const SCREEN: (i32, i32, i32, i32) = (0, 0, 1000, 800);
 
