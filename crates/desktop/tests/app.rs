@@ -51,13 +51,13 @@ fn size_keys_resize_items(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn sidebars_hide_and_return(cx: &mut TestAppContext) {
     let screen = Screen::new(cx, 2);
-    screen.press(cx, "ctrl-b ctrl-i");
+    screen.press(cx, "ctrl-b ctrl-alt-b");
     let visible = screen.read(cx, |hyve| {
         let settings = hyve.app().settings();
         (settings.left_sidebar_visible, settings.right_sidebar_visible)
     });
     assert_eq!(visible, (false, false));
-    screen.press(cx, "ctrl-b ctrl-i");
+    screen.press(cx, "ctrl-b ctrl-alt-b");
     screen.act(cx, |window, _| assert!(window.find("sidebar").visible()));
 }
 
@@ -102,7 +102,7 @@ fn tiles_glide_when_the_space_around_the_gallery_changes(cx: &mut TestAppContext
     let screen = Screen::new(cx, 12);
     let first = screen.read(cx, |hyve| hyve.order()[0]);
     let place = |cx: &mut TestAppContext| screen.read(cx, |hyve| hyve.item_screen_rect(first).expect("on screen"));
-    for keys in ["ctrl-b", "ctrl-b", "ctrl-shift-f", "ctrl-i"] {
+    for keys in ["ctrl-b", "ctrl-b", "ctrl-shift-f", "ctrl-alt-b"] {
         // Let the last movement finish; a frame advances the springs by the time since the one before.
         for _ in 0..30 {
             std::thread::sleep(std::time::Duration::from_millis(20));

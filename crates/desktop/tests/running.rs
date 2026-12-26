@@ -224,9 +224,9 @@ fn layout_changes_keep_the_library_on_screen() {
         hyve.goes("id:sidebar");
         hyve.key("ctrl-b");
         hyve.appears("id:sidebar");
-        hyve.key("ctrl-i");
+        hyve.key("ctrl-alt-b");
         hyve.goes("id:inspector");
-        hyve.key("ctrl-i");
+        hyve.key("ctrl-alt-b");
         hyve.appears("id:inspector");
     });
     hyve.record("views-and-sizes", |hyve| {
@@ -403,7 +403,7 @@ fn window_buttons_join_the_toolbar_when_the_right_sidebar_is_closed() {
     let _turn = one_at_a_time();
     let library = Library::new();
     let mut hyve = Running::start(&library, Some(4));
-    hyve.key("ctrl-i");
+    hyve.key("ctrl-alt-b");
     hyve.goes("id:inspector");
     let bar = hyve.bounds("id:toolbar-actions");
     let close = hyve.bounds("id:close");

@@ -69,7 +69,7 @@ commands! {
     DefaultSize => "view.default_size", "View", "Default size", "ctrl-0", Gallery;
     ViewMenu => "view.menu", "View", "Open the View menu", "alt-v", Gallery;
     LeftSidebar => "view.left_sidebar", "View", "Left sidebar", "ctrl-b", Everywhere;
-    RightSidebar => "view.right_sidebar", "View", "Right sidebar", "ctrl-i", Everywhere;
+    RightSidebar => "view.right_sidebar", "View", "Right sidebar", "ctrl-alt-b", Everywhere;
     BothSidebars => "view.both_sidebars", "View", "Both sidebars", "ctrl-shift-b", Everywhere;
     FullScreen => "view.full_screen", "View", "Full screen", "f11", Everywhere;
     GoInbox => "go.inbox", "Navigation", "Inbox", "ctrl-1", Everywhere;
