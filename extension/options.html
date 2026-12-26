@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Save to Hyve</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 14px/1.5 system-ui, sans-serif; max-width: 440px; margin: 48px auto; padding: 0 16px; }
+      form { display: grid; gap: 10px; }
+      input, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #8886; }
+      button { justify-self: start; }
+    </style>
+  </head>
+  <body>
+    <h1>Save to Hyve</h1>
+    <p>In Hyve, open Settings, then General, and copy the pairing code.</p>
+    <form>
+      <label for="token">Pairing code</label>
+      <input id="token" name="token" type="password" autocomplete="off" required>
+      <button type="submit">Pair</button>
+      <output role="status"></output>
+    </form>
+    <script src="options.js"></script>
+  </body>
+</html>

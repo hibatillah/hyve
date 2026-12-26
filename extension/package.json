@@ -1,0 +1,11 @@
+{
+  "name": "hyve-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test tests/media.test.js && node --test tests/browser.test.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
