@@ -81,7 +81,12 @@ impl Hyve {
             .into_any_element()
     }
 
-    pub(crate) fn render_toolbar(&mut self, metrics: &Metrics, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_toolbar(
+        &mut self,
+        metrics: &Metrics,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tokens = Tokens::get(cx);
         let count = match self.browse.page {
             Page::Items(_) => Some(self.order.len()),
@@ -90,7 +95,8 @@ impl Hyve {
         let selected = self.selection.len();
         let settings = self.app.settings();
         let left_hidden = !settings.left_sidebar_visible || metrics.left == 0.0;
-        let right_hidden = metrics.right == 0.0;
+        // With the right sidebar closed, the bar extends behind the window buttons.
+        let holds_window_buttons = metrics.right == 0.0 && (!window.is_fullscreen() || self.pointer_at_top);
         let can_add = self.browse.destination().is_ok();
         // Narrow windows lose the search box's width first.
         let search_width = (metrics.content.width - 520.0).clamp(140.0, 240.0);
@@ -154,7 +160,10 @@ impl Hyve {
             .flex_none()
             .children(filters)
             .child(self.tool("filter-button", "list-filter", "Filters", Command::OpenFilters, self.filter_bar, cx))
-            .child(self.tool("view-button", "layout-grid", "View", Command::ViewMenu, self.view_menu.is_some(), cx));
+            .child(self.tool("view-button", "layout-grid", "View", Command::ViewMenu, self.view_menu.is_some(), cx))
+            .when(holds_window_buttons, |bar| bar.child(div().flex_none().w(px(window_buttons::ROW))))
+            .id("toolbar-actions")
+            .test_support();
 
         div()
             .id("toolbar")
@@ -165,7 +174,7 @@ impl Hyve {
             .h(px(TOOLBAR_HEIGHT))
             .flex()
             .pl(px(GAP))
-            .pr(px(if right_hidden { window_buttons::WIDTH + GAP * 2.0 } else { GAP }))
+            .pr(px(GAP))
             .child(left)
             // Empty space moves the window.
             .child(div().flex_1().h_full().min_w(px(8.0)).window_control_area(WindowControlArea::Drag))

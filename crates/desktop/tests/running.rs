@@ -187,6 +187,14 @@ impl Running {
         window_probe::hit_code(self.child.id(), middle("x", "width"), middle("y", "height"))
     }
 
+    /// An element's x, y, width, and height.
+    fn bounds(&mut self, selector: &str) -> (f64, f64, f64, f64) {
+        self.appears(selector);
+        let bounds = self.run(&format!("find {selector}"))["elements"][0]["bounds"].clone();
+        let value = |name: &str| bounds[name].as_f64().expect("bounds");
+        (value("x"), value("y"), value("width"), value("height"))
+    }
+
     fn quit(mut self) {
         let _ = writeln!(self.input, "quit");
         let deadline = Instant::now() + PATIENCE;
@@ -387,5 +395,22 @@ fn a_context_menu_is_its_own_blurred_window() {
     hyve.run("click id:tile-12");
     hyve.settle();
     assert_eq!(window_probe::popups(hyve.child.id()).len(), 0);
+    hyve.quit();
+}
+
+#[test]
+fn window_buttons_join_the_toolbar_when_the_right_sidebar_is_closed() {
+    let _turn = one_at_a_time();
+    let library = Library::new();
+    let mut hyve = Running::start(&library, Some(4));
+    hyve.key("ctrl-i");
+    hyve.goes("id:inspector");
+    let bar = hyve.bounds("id:toolbar-actions");
+    let close = hyve.bounds("id:close");
+    let toggle = hyve.bounds("id:toggle-right");
+    assert!(toggle.0 >= bar.0 && toggle.1 >= bar.1 && close.0 < bar.0 + bar.2, "bar {bar:?}, close {close:?}");
+    assert!(bar.0 + bar.2 >= toggle.0 + toggle.2 * 3.0, "bar {bar:?} stops before the window buttons, {toggle:?}");
+    assert_eq!(hyve.hit_code("id:close"), window_probe::CLOSE);
+    hyve.shot("toolbar-window-buttons");
     hyve.quit();
 }

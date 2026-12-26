@@ -1,5 +1,5 @@
 //! Minimize, maximize, close, and the right sidebar toggle. Always at the same spot in the
-//! top right corner, whether the right sidebar is open or not.
+//! top right corner: on the right sidebar's top row, or inside the toolbar when it is closed.
 
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
@@ -8,14 +8,19 @@ use gpui_kit::{
 use hyve_core::shortcuts::Command;
 use hyve_ui::{Tokens, icon};
 
-use crate::{Hyve, shell::Metrics};
+use crate::{
+    Hyve,
+    shell::{GAP, Metrics, TOOLBAR_HEIGHT},
+};
 
 const BUTTON: f32 = 34.0;
 const HEIGHT: f32 = 30.0;
-/// Distance from the top and right window edges to the drawn buttons.
-const INSET: f32 = 12.0;
+/// Distance from the top and right window edges to the drawn buttons, centered in the toolbar.
+const INSET: f32 = GAP + (TOOLBAR_HEIGHT - HEIGHT) / 2.0;
+/// Width of the four buttons side by side.
+pub(crate) const ROW: f32 = BUTTON * 4.0;
 /// Room the buttons take from the right edge.
-pub(crate) const WIDTH: f32 = BUTTON * 4.0 + INSET;
+pub(crate) const WIDTH: f32 = ROW + INSET;
 
 impl Hyve {
     pub(crate) fn render_window_buttons(
@@ -69,16 +74,16 @@ impl Hyve {
             .h(px(INSET + HEIGHT))
             // The preview behind them is black in both themes.
             .when(self.preview.is_some(), |bar| bar.text_color(rgb(0xfafafa)))
-            .when(metrics.right == 0.0 && self.preview.is_none(), |bar| {
-                bar.bg(tokens.sidebar).rounded_bl(tokens.panel_radius)
-            })
+            // With the right sidebar closed, the toolbar draws the background.
             .when(fullscreen, |bar| {
-                bar.bg(tokens.popover).on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                    if !*hovered {
-                        this.pointer_at_top = false;
-                        cx.notify();
-                    }
-                }))
+                bar.when(metrics.right > 0.0, |bar| bar.bg(tokens.popover)).on_hover(cx.listener(
+                    |this, hovered: &bool, _, cx| {
+                        if !*hovered {
+                            this.pointer_at_top = false;
+                            cx.notify();
+                        }
+                    },
+                ))
             })
             .child(
                 button("toggle-right", "panel-right", "Right sidebar", 0.0)
