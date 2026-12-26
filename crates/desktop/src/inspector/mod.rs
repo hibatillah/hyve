@@ -1,9 +1,9 @@
 //! The right sidebar: preview, palette, and editable details of what is selected.
 
 use gpui_kit::{
-    AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, InteractiveElement, IntoElement, MouseButton,
-    ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Window,
-    WindowControlArea,
+    AnyElement, AppContext, ClickEvent, ClipboardItem, Context, Entity, Focusable, InteractiveElement, IntoElement,
+    MouseButton, ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
+    Window, WindowControlArea,
     base::TestSupportExt,
     component::input::{Input, InputEvent, InputState, Textarea, TextareaState},
     div,
@@ -23,6 +23,7 @@ pub(crate) enum Editable {
     Name,
     Tag,
     Note,
+    Link,
 }
 
 pub(crate) struct Inspector {
@@ -33,6 +34,9 @@ pub(crate) struct Inspector {
     /// The item whose values the fields hold.
     shown: Option<ItemId>,
     stale: bool,
+    /// The one value shown as an input; the rest are plain text.
+    editing: Option<Editable>,
+    hovered_swatch: Option<usize>,
 }
 
 impl Inspector {
@@ -44,12 +48,14 @@ impl Inspector {
             note: cx.new(|cx| TextareaState::new(window, cx).placeholder("Write a note").rows(4)),
             shown: None,
             stale: true,
+            editing: None,
+            hovered_swatch: None,
         }
     }
 
     pub fn subscribe(&self, window: &mut Window, cx: &mut Context<Hyve>) -> Vec<Subscription> {
         let commit = |this: &mut Hyve, event: &InputEvent, window: &mut Window, cx: &mut Context<Hyve>| match event {
-            InputEvent::Blur => this.commit_fields(cx),
+            InputEvent::Blur => this.finish_editing(cx),
             InputEvent::PressEnter { .. } => {
                 this.commit_fields(cx);
                 window.focus(&this.focus, cx);
@@ -61,7 +67,7 @@ impl Inspector {
             cx.subscribe_in(&self.link, window, move |this, _, event, window, cx| commit(this, event, window, cx)),
             cx.subscribe_in(&self.note, window, |this, _, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::Blur) {
-                    this.commit_fields(cx);
+                    this.finish_editing(cx);
                 }
             }),
             cx.subscribe_in(&self.tag, window, |this, input, event: &InputEvent, window, cx| match event {
@@ -73,6 +79,7 @@ impl Inspector {
                     window.focus(&this.focus, cx);
                 }
                 InputEvent::Change => cx.notify(),
+                InputEvent::Blur => this.finish_editing(cx),
                 _ => {}
             }),
         ]
@@ -88,9 +95,15 @@ impl Hyve {
     /// Saves what was typed and takes the keyboard back; a click outside a field does not blur it by itself.
     pub(crate) fn leave_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.focus.is_focused(window) {
-            self.commit_fields(cx);
+            self.finish_editing(cx);
             window.focus(&self.focus, cx);
         }
+    }
+
+    fn finish_editing(&mut self, cx: &mut Context<Self>) {
+        self.commit_fields(cx);
+        self.inspector.editing = None;
+        cx.notify();
     }
 
     /// Saves typed changes of the item the fields show.
@@ -125,6 +138,8 @@ impl Hyve {
         }
         if self.inspector.shown != target {
             self.commit_fields(cx);
+            self.inspector.editing = None;
+            self.inspector.hovered_swatch = None;
         }
         self.inspector.shown = target;
         self.inspector.stale = false;
@@ -152,6 +167,8 @@ impl Hyve {
             return false;
         }
         self.sync_fields(window, cx);
+        self.commit_fields(cx);
+        self.inspector.editing = Some(field);
         match field {
             Editable::Name => self.inspector.name.update(cx, |input, cx| {
                 input.focus(window, cx);
@@ -159,6 +176,7 @@ impl Hyve {
             }),
             Editable::Tag => self.inspector.tag.update(cx, |input, cx| input.focus(window, cx)),
             Editable::Note => self.inspector.note.update(cx, |input, cx| input.focus(window, cx)),
+            Editable::Link => self.inspector.link.update(cx, |input, cx| input.focus(window, cx)),
         }
         cx.notify();
         true
@@ -173,27 +191,106 @@ impl Hyve {
         self.apply(result, cx);
     }
 
-    fn section(title: &'static str, tokens: &Tokens) -> gpui_kit::Div {
+    fn info_row(label: &'static str, value: String, tokens: &Tokens) -> gpui_kit::Div {
+        div()
+            .flex()
+            .flex_none()
+            .justify_between()
+            .gap(px(8.0))
+            .text_size(px(hyve_ui::size::TEXT_SMALL))
+            .child(div().flex_none().text_color(tokens.muted).child(label))
+            .child(div().min_w_0().truncate().child(value))
+    }
+
+    /// The card that groups tags, folders, note, and link as divided rows.
+    fn card(rows: Vec<gpui_kit::Div>, tokens: &Tokens) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .flex_none()
-            .gap(px(5.0))
+            .rounded(tokens.panel_radius)
+            .bg(tokens.surface)
+            .border_1()
+            .border_color(tokens.border)
+            .children(rows.into_iter().enumerate().map(|(index, row)| {
+                row.flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .p(px(10.0))
+                    .when(index > 0, |row| row.border_t_1().border_color(tokens.border))
+            }))
+            .into_any_element()
+    }
+
+    fn row_title(title: &'static str, tokens: &Tokens) -> gpui_kit::Div {
+        div()
+            .flex()
+            .flex_col()
             .child(div().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(title))
     }
 
-    fn info_row(label: &'static str, value: String, tokens: &Tokens) -> gpui_kit::Div {
+    /// Plain text that turns into an input when clicked.
+    fn text_value(
+        &self,
+        id: &'static str,
+        field: Editable,
+        value: &str,
+        placeholder: &'static str,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let tokens = Tokens::get(cx);
+        let text = if value.is_empty() { placeholder.to_string() } else { value.to_string() };
         div()
-            .flex()
-            .justify_between()
-            .gap(px(8.0))
-            .text_size(px(hyve_ui::size::TEXT_SMALL))
-            .child(div().text_color(tokens.muted).child(label))
-            .child(div().min_w_0().truncate().child(value))
+            .id(id)
+            .min_w_0()
+            .rounded(tokens.control_radius)
+            .hover(|style| style.bg(tokens.hover))
+            .when(value.is_empty(), |line| line.text_color(tokens.muted))
+            // Not the value itself: the tile carries the same name.
+            .aria_label(match field {
+                Editable::Name => "Edit name",
+                Editable::Tag => "Add tag",
+                Editable::Note => "Edit note",
+                Editable::Link => "Edit link",
+            })
+            .child(text)
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.edit_field(field, window, cx);
+            }))
     }
 
-    /// Tags and folders of one or many items, each removable, plus ways to add more.
-    fn membership(&self, ids: &[ItemId], cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn rating_row(&self, ids: &[ItemId], cx: &mut Context<Self>) -> AnyElement {
+        let tokens = Tokens::get(cx);
+        let mut ratings = ids.iter().filter_map(|id| self.app.item(*id)).map(|item| item.rating);
+        let first = ratings.next().unwrap_or(0);
+        let rating = if ratings.all(|other| other == first) { first } else { 0 };
+        let stars = (1..=5u8).map(|star| {
+            // Picking the current rating again removes it.
+            let wanted = if star == rating { 0 } else { star };
+            div()
+                .id(("star", star as usize))
+                .size(px(24.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(tokens.control_radius)
+                .hover(|style| style.bg(tokens.hover))
+                .text_size(px(18.0))
+                .text_color(if star <= rating { tokens.accent } else { tokens.muted })
+                .aria_label(format!("{star} of 5 stars"))
+                .child(if star <= rating { "★" } else { "☆" })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let ids = this.selected();
+                    let result = this.app.set_rating(&ids, wanted);
+                    this.apply(result, cx);
+                }))
+                .test_support()
+        });
+        div().flex().flex_none().children(stars).into_any_element()
+    }
+
+    /// Tags and folders of one or many items as rows of the card, each removable.
+    fn membership(&self, ids: &[ItemId], cx: &mut Context<Self>) -> Vec<gpui_kit::Div> {
         let tokens = Tokens::get(cx);
         let library = self.app.library();
         let mut tags: Vec<TagId> = Vec::new();
@@ -265,28 +362,108 @@ impl Hyve {
         let ids = ids.to_vec();
         let add_folder = widgets::chip("add-folder", "Add to folder", cx)
             .child(icon("plus", 11.0).text_color(tokens.muted))
-            .on_click(cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 let entries = this.folder_entries(ids.clone());
                 this.open_menu(event.position(), entries, cx);
             }))
             .test_support();
+        let typing_tag = self.inspector.editing == Some(Editable::Tag);
+        let add_tag = widgets::chip("field-tag", "Add tag", cx)
+            .child(icon("plus", 11.0).text_color(tokens.muted))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.edit_field(Editable::Tag, window, cx);
+            }))
+            .test_support();
 
         vec![
-            Self::section("Tags", &tokens)
-                .child(div().flex().flex_wrap().gap(px(4.0)).children(tag_chips))
-                .child(Input::new(&self.inspector.tag))
-                .when(!suggestion_chips.is_empty(), |section| {
-                    section.child(div().flex().flex_wrap().gap(px(4.0)).children(suggestion_chips))
-                })
-                .into_any_element(),
-            Self::section("Folders", &tokens)
-                .child(div().flex().flex_wrap().gap(px(4.0)).children(folder_chips).child(add_folder))
-                .into_any_element(),
+            Self::row_title("Tags", &tokens)
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(4.0))
+                        .children(tag_chips)
+                        .when(!typing_tag, |row| row.child(add_tag)),
+                )
+                .when(typing_tag, |row| row.child(Input::new(&self.inspector.tag)))
+                .when(typing_tag && !suggestion_chips.is_empty(), |row| {
+                    row.child(div().flex().flex_wrap().gap(px(4.0)).children(suggestion_chips))
+                }),
+            Self::row_title("Folders", &tokens)
+                .child(div().flex().flex_wrap().gap(px(4.0)).children(folder_chips).child(add_folder)),
         ]
     }
 
     fn choose_folder_page(&mut self, folder: FolderId, cx: &mut Context<Self>) {
         self.go(crate::search::browse::Page::Items(View::Folder(folder)), cx);
+    }
+
+    /// Overlapping color circles, with the hovered color's code and share of the picture at the right.
+    fn palette(&self, item: &Item, cx: &mut Context<Self>) -> AnyElement {
+        const DOT: f32 = 28.0;
+        const STEP: f32 = DOT / 2.0;
+        let tokens = Tokens::get(cx);
+        let count = item.colors.len();
+        let shown = item.colors.get(self.inspector.hovered_swatch.unwrap_or(0).min(count.saturating_sub(1)));
+        let label = shown.map(|color| {
+            let percent = (color.share * 100.0).round();
+            let percent = if percent < 1.0 { "<1%".to_string() } else { format!("{percent}%") };
+            format!("{}  {percent}", color.rgb.to_hex())
+        });
+        // Drawn last to first, so the largest color lies on top.
+        let dots = item.colors.iter().enumerate().rev().map(|(index, color)| {
+            let color = color.rgb;
+            let hex: SharedString = color.to_hex().into();
+            let copied = hex.clone();
+            div()
+                .id(("swatch", index))
+                .absolute()
+                .left(px(STEP * index as f32))
+                .top_0()
+                .size(px(DOT))
+                .rounded_full()
+                .border_2()
+                .border_color(tokens.sidebar)
+                .bg(rgb(color.to_u32()))
+                .aria_label(hex)
+                // Without this a click on the overlap also reaches the circle below.
+                .occlude()
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    if *hovered {
+                        this.inspector.hovered_swatch = Some(index);
+                        cx.notify();
+                    }
+                }))
+                .on_click(cx.listener(move |this, _, _, cx| this.filter_color(color, cx)))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(copied.to_string()));
+                        this.say(format!("Copied {copied}"), false, cx);
+                    }),
+                )
+                .test_support()
+        });
+        let dots: Vec<_> = dots.collect();
+        let width = if count == 0 { 0.0 } else { STEP * (count - 1) as f32 + DOT };
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_between()
+            .child(div().relative().w(px(width)).h(px(DOT)).flex_none().children(dots))
+            .when_some(label, |row, label| {
+                row.child(
+                    div()
+                        .id("swatch-label")
+                        .text_size(px(hyve_ui::size::TEXT_SMALL))
+                        .text_color(tokens.muted)
+                        .aria_label(label.clone())
+                        .child(label)
+                        .test_support(),
+                )
+            })
+            .into_any_element()
     }
 
     fn single(&mut self, id: ItemId, width: f32, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -295,6 +472,7 @@ impl Hyve {
         let Some(item) = self.app.item(id).cloned() else { return Vec::new() };
         let (shown_width, shown_height) = item.displayed_size();
         let height = (width * shown_height as f32 / shown_width.max(1) as f32).clamp(80.0, 240.0);
+        let editing = self.inspector.editing;
 
         let preview = div()
             .id("inspector-preview")
@@ -330,96 +508,138 @@ impl Hyve {
             .on_click(cx.listener(move |this, _, window, cx| this.open_preview(id, window, cx)))
             .test_support();
 
-        let palette =
-            div().flex().flex_none().gap(px(4.0)).children(item.colors.iter().enumerate().map(|(index, color)| {
-                let color = color.rgb;
-                let hex: SharedString = color.to_hex().into();
-                let tooltip = SharedString::from(format!("{hex}: click to filter, right-click to copy"));
-                div()
-                    .id(("swatch", index))
-                    .flex_1()
-                    .h(px(22.0))
-                    .rounded(tokens.control_radius)
-                    .border_1()
-                    .border_color(tokens.border)
-                    .bg(rgb(color.to_u32()))
-                    .aria_label(hex.clone())
-                    .tooltip(move |window, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| this.filter_color(color, cx)))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, _, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(hex.to_string()));
-                            this.say(format!("Copied {hex}"), false, cx);
-                        }),
-                    )
-                    .test_support()
-            }));
+        let name = if editing == Some(Editable::Name) {
+            div().flex_none().child(Input::new(&self.inspector.name)).into_any_element()
+        } else {
+            self.text_value("field-name", Editable::Name, &item.name, "Untitled", cx)
+                .flex_none()
+                .text_size(px(16.0))
+                .line_height(px(22.0))
+                .test_support()
+                .into_any_element()
+        };
+        let mut meta = vec![
+            item.kind.label().to_string(),
+            format!("{shown_width} × {shown_height}"),
+            format::size(item.file_size),
+        ];
+        meta.extend(item.duration_millis.map(format::duration));
 
-        let link_row = div()
-            .flex()
-            .gap(px(4.0))
-            .items_center()
-            .child(div().flex_1().child(Input::new(&self.inspector.link)))
-            .when(!item.link.is_empty(), |row| {
-                row.child(
-                    widgets::icon_button("open-link", "external-link", "Open link", false, cx)
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_link(id, cx)))
+        let mut rows = self.membership(&[id], cx);
+        rows.push(Self::row_title("Note", &tokens).child(if editing == Some(Editable::Note) {
+            Textarea::new(&self.inspector.note).into_any_element()
+        } else {
+            self.text_value("field-note", Editable::Note, &item.note, "Add a note", cx)
+                .test_support()
+                .into_any_element()
+        }));
+        let link = if editing == Some(Editable::Link) {
+            Input::new(&self.inspector.link).into_any_element()
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    self.text_value("field-link", Editable::Link, &item.link, "Add a link", cx)
+                        .flex_1()
+                        .truncate()
                         .test_support(),
                 )
-            });
+                .when(!item.link.is_empty(), |row| {
+                    row.child(
+                        widgets::icon_button("open-link", "external-link", "Open link", false, cx)
+                            .size(px(24.0))
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_link(id, cx)))
+                            .test_support(),
+                    )
+                })
+                .into_any_element()
+        };
+        rows.push(Self::row_title("Link", &tokens).child(link));
 
-        let mut info = Self::section("Info", &tokens)
-            .child(Self::info_row("Type", item.kind.label().into(), &tokens))
-            .child(Self::info_row("Dimensions", format!("{shown_width} × {shown_height}"), &tokens))
-            .child(Self::info_row("File size", format::size(item.file_size), &tokens));
-        if let Some(duration) = item.duration_millis {
-            info = info.child(Self::info_row("Duration", format::duration(duration), &tokens));
-        }
+        let mut dates = div().flex().flex_col().flex_none().gap(px(4.0));
         if let Some(taken) = item.date_taken {
-            info = info.child(Self::info_row("Date taken", format::date(taken), &tokens));
+            dates = dates.child(Self::info_row("Date taken", format::date(taken), &tokens));
         }
-        info = info.child(Self::info_row("Added", format::date(item.added_at), &tokens)).child(Self::info_row(
+        dates = dates.child(Self::info_row("Added", format::date(item.added_at), &tokens)).child(Self::info_row(
             "Modified",
             format::date(item.modified_at),
             &tokens,
         ));
         if let Some(post) = &item.source_post {
-            info = info.child(Self::info_row("Post by", post.account.clone(), &tokens));
+            dates = dates.child(Self::info_row("Post by", post.account.clone(), &tokens));
         }
 
-        let mut parts = vec![
+        vec![
             preview.into_any_element(),
-            palette.into_any_element(),
-            Self::section("Name", &tokens).child(Input::new(&self.inspector.name)).into_any_element(),
-        ];
-        parts.extend(self.membership(&[id], cx));
-        parts.push(Self::section("Note", &tokens).child(Textarea::new(&self.inspector.note)).into_any_element());
-        parts.push(Self::section("Link", &tokens).child(link_row).into_any_element());
-        parts.push(info.into_any_element());
-        parts
+            self.palette(&item, cx),
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(6.0))
+                .child(name)
+                .child(div().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(meta.join(" · ")))
+                .into_any_element(),
+            self.rating_row(&[id], cx),
+            Self::card(rows, &tokens),
+            dates.into_any_element(),
+        ]
     }
 
     fn many(&mut self, ids: &[ItemId], cx: &mut Context<Self>) -> Vec<AnyElement> {
         let tokens = Tokens::get(cx);
         let total: u64 = ids.iter().filter_map(|id| self.app.item(*id)).map(|item| item.file_size).sum();
-        let mut parts = vec![
-            Self::section("Selection", &tokens)
-                .child(div().text_size(px(15.0)).child(format!("{} items", ids.len())))
+        let rows = self.membership(ids, cx);
+        vec![
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(6.0))
+                .child(div().text_size(px(16.0)).child(format!("{} items", ids.len())))
                 .child(Self::info_row("Total size", format::size(total), &tokens))
                 .into_any_element(),
-        ];
-        parts.extend(self.membership(ids, cx));
-        parts
+            self.rating_row(ids, cx),
+            Self::card(rows, &tokens),
+        ]
     }
 
-    fn summary(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The newest pictures of the page, fanned out.
+    fn library_fan(&mut self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+        let view = self.browse.view().unwrap_or(View::All);
+        let covers = self.app.library().covers(view, 3);
+        // Left, right, then the newest in the middle and on top.
+        let spots = [(-64.0, 22.0, 86, 108, -7i8), (64.0, 22.0, 86, 108, 7), (0.0, 0.0, 108, 136, 0)];
+        let order = [2, 0, 1];
+        let mut pictures = Vec::new();
+        for (spot, place) in spots.iter().enumerate() {
+            let Some(id) = order.iter().position(|at| *at == spot).and_then(|index| covers.get(index)).copied() else {
+                continue;
+            };
+            let (shift, top, card_width, card_height, tilt) = *place;
+            let Some(image) = self.cover(id, tilt, (card_width, card_height), cx) else { continue };
+            let pad = crate::folders::PAD;
+            pictures.push(
+                div().absolute().left(px((width - card_width as f32) / 2.0 + shift - pad)).top(px(top)).child(
+                    gpui_kit::img(image).w(px(card_width as f32 + pad * 2.0)).h(px(card_height as f32 + pad * 2.0)),
+                ),
+            );
+        }
+        div().relative().flex_none().w_full().h(px(156.0)).children(pictures).into_any_element()
+    }
+
+    /// Shown with nothing selected: the page's pictures and what the library holds.
+    fn summary(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let tokens = Tokens::get(cx);
+        self.covers.0.next_frame();
+        let fan = self.library_fan(width, cx);
+        self.covers.0.evict(window, cx);
         let items: Vec<&Item> = self.order.iter().filter_map(|id| self.app.item(*id)).collect();
         let total: u64 = items.iter().map(|item| item.file_size).sum();
         let videos = items.iter().filter(|item| item.kind.is_video()).count();
+        let count = items.len();
         let title = match self.browse.view() {
             Some(View::Folder(id)) => self.app.library().folder_path(id),
             Some(View::Tag(id)) => self.app.library().tag(id).map(|tag| format!("#{}", tag.name)).unwrap_or_default(),
@@ -430,22 +650,48 @@ impl Hyve {
             None if self.browse.page == crate::search::browse::Page::Tags => "Tags".into(),
             None => "Folders".into(),
         };
-        let mut section = Self::section("Summary", &tokens).child(div().text_size(px(15.0)).child(title));
+        let library = self.app.library();
+        let mut rows = div().flex().flex_col().flex_none().gap(px(8.0));
         if self.browse.view().is_some() {
-            section = section
-                .child(Self::info_row("Items", items.len().to_string(), &tokens))
+            rows = rows
+                .child(Self::info_row("Items", count.to_string(), &tokens))
                 .child(Self::info_row("Videos", videos.to_string(), &tokens))
-                .child(Self::info_row("Total size", format::size(total), &tokens));
-        } else {
-            let library = self.app.library();
-            let (label, count) = if self.browse.page == crate::search::browse::Page::Tags {
-                ("Tags", library.tags.len())
-            } else {
-                ("Folders", library.folders.len())
-            };
-            section = section.child(Self::info_row(label, count.to_string(), &tokens));
+                .child(Self::info_row("Disk usage", format::size(total), &tokens));
         }
-        vec![section.into_any_element()]
+        rows = rows.child(Self::info_row("Folders", library.folders.len().to_string(), &tokens)).child(Self::info_row(
+            "Tags",
+            library.tags.len().to_string(),
+            &tokens,
+        ));
+        let location = self.app.storage().local_path("").parent().map(std::path::Path::to_path_buf);
+        let location = location.map(|folder| {
+            let shown = folder.display().to_string();
+            div()
+                .id("library-location")
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(2.0))
+                .rounded(tokens.control_radius)
+                .hover(|style| style.bg(tokens.hover))
+                .text_size(px(hyve_ui::size::TEXT_SMALL))
+                .aria_label("Open library folder")
+                .child(div().text_color(tokens.muted).child("Location"))
+                .child(div().child(shown))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Err(error) = hyve_platform::shell::open_file(&folder) {
+                        this.failed(&error, cx);
+                    }
+                }))
+                .test_support()
+        });
+        let mut parts = vec![
+            fan,
+            div().flex().flex_none().justify_center().text_size(px(16.0)).child(title).into_any_element(),
+            rows.into_any_element(),
+        ];
+        parts.extend(location.map(IntoElement::into_any_element));
+        parts
     }
 
     pub(crate) fn render_inspector(
@@ -459,7 +705,7 @@ impl Hyve {
         let ids = self.selected();
         let width = metrics.right - 26.0;
         let parts = match ids.as_slice() {
-            [] => self.summary(cx),
+            [] => self.summary(width, window, cx),
             [id] => self.single(*id, width, cx),
             _ => self.many(&ids, cx),
         };

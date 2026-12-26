@@ -40,11 +40,11 @@ Source: https://claude.ai/artifact/H1FrQvx38rVLnB6y3B9Km8. Status: todo, done, n
 | 34 | Context menu: four square actions, larger | Done | Four square buttons, five-star rating row, then the list; 264px wide. Explorer is new (Ctrl+Shift+R). |
 | 35 | Preview zoom-out limited to 1-2 wheel steps | Done | Zoom out stops at 75% of fit, two wheel steps. |
 | 36 | Animated empty states with tilted card stack, Trash too | Done | Three tilted cards fall into place above one line of text, on every empty page. |
-| 37 | Inspector order like SOOTY | todo | |
-| 38 | Palette: overlapping circles, hex and percentage on hover | todo | |
-| 39 | Plain text and chips in one card; inputs on click | todo | |
-| 40 | Name focus outline does not cover the next line | todo | |
-| 41 | Nothing selected: SOOTY-like library summary | todo | |
+| 37 | Inspector order like SOOTY | Done | Picture, palette, name, one line with format, dimensions and size, rating, then the card and dates. No histogram. |
+| 38 | Palette: overlapping circles, hex and percentage on hover | Done | Circles overlap by half; hex and percentage of the hovered one at right. Checked: the percentage is the share of opaque sampled pixels in that color group (up to five groups, so the sum can be under 100%). |
+| 39 | Plain text and chips in one card; inputs on click | Done | Name is plain text; tags, folders, note and link share one card and become inputs on click. |
+| 40 | Name focus outline does not cover the next line | Done | The line under the name stays clear of the focus outline. |
+| 41 | Nothing selected: SOOTY-like library summary | Done | Three newest pictures fanned, then items, videos, disk usage, folders, tags and the library location (click opens it). |
 | 42 | Settings window larger, sidebar-size items, search | todo | |
 | 43 | Settings pages in section cards with divided rows | todo | |
 | 44 | Settings dark: black content, neutral-900 sidebar | todo | |

@@ -26,7 +26,7 @@ pub(crate) const PAD: f32 = 8.0;
 const PEEKS: [(f32, f32, f32, i8); 3] = [(69.0, 24.0, 94.0, 0), (14.0, 34.0, 81.0, -2), (149.0, 32.0, 76.0, 3)];
 const PEEK_HEIGHT: f32 = 100.0;
 
-pub(crate) struct Covers(ImageStore<(ItemId, Orientation, i8, u32, u32)>);
+pub(crate) struct Covers(pub(crate) ImageStore<(ItemId, Orientation, i8, u32, u32)>);
 
 impl Default for Covers {
     fn default() -> Self {
