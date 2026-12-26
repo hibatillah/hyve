@@ -1,0 +1,23 @@
+[package]
+name = "hyve-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+avif-decode = { version = "3.0.0", default-features = false }
+blake3 = "1.8.9"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+resvg = "0.51.0"
+exif = { package = "kamadak-exif", version = "0.6.2" }
+hyve-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+  "Win32_Media_MediaFoundation",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+] }
