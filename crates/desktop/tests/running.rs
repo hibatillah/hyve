@@ -4,6 +4,7 @@
 //! moving the system pointer. Screenshots and recordings (needs `ffmpeg`) go to `target/driver`, or `HYVE_SHOTS`.
 
 mod common;
+mod window_probe;
 
 use std::{
     io::{BufRead, BufReader, Write},
@@ -168,6 +169,16 @@ impl Running {
         }
     }
 
+    /// What Windows is told is under the middle of an element: minimize button, caption, and so on.
+    fn hit_code(&mut self, selector: &str) -> isize {
+        self.appears(selector);
+        let bounds = self.run(&format!("find {selector}"))["elements"][0]["bounds"].clone();
+        let middle = |start: &str, length: &str| {
+            (bounds[start].as_f64().expect("bounds") + bounds[length].as_f64().expect("bounds") / 2.0) as f32
+        };
+        window_probe::hit_code(self.child.id(), middle("x", "width"), middle("y", "height"))
+    }
+
     fn quit(mut self) {
         let _ = writeln!(self.input, "quit");
         let deadline = Instant::now() + PATIENCE;
@@ -323,5 +334,16 @@ fn both_themes_show_every_surface() {
         hyve.key("ctrl-shift-f");
         hyve.goes("id:filter-0");
     }
+    hyve.quit();
+}
+
+#[test]
+fn windows_sees_each_window_button() {
+    let _turn = one_at_a_time();
+    let library = Library::new();
+    let mut hyve = Running::start(&library, Some(4));
+    assert_eq!(hyve.hit_code("id:minimize"), window_probe::MINIMIZE);
+    assert_eq!(hyve.hit_code("id:maximize"), window_probe::MAXIMIZE);
+    assert_eq!(hyve.hit_code("id:close"), window_probe::CLOSE);
     hyve.quit();
 }

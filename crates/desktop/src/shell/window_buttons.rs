@@ -42,6 +42,7 @@ impl Hyve {
                 }))
                 .into_any_element();
         }
+        // Each button occludes, or the drag strip painted under it takes the click.
         let button = |id: &'static str, name: &'static str, label: &'static str, x: f32| {
             div()
                 .id(id)
@@ -82,11 +83,13 @@ impl Hyve {
             )
             .child(
                 button("minimize", "minus", "Minimize", BUTTON)
+                    .occlude()
                     .window_control_area(WindowControlArea::Min)
                     .test_support(),
             )
             .child(
                 button("maximize", maximize_icon, "Maximize", BUTTON * 2.0)
+                    .occlude()
                     .window_control_area(WindowControlArea::Max)
                     .test_support(),
             )
@@ -101,6 +104,7 @@ impl Hyve {
                     .w(px(BUTTON + INSET))
                     .h(px(INSET + HEIGHT))
                     .aria_label("Close")
+                    .occlude()
                     .window_control_area(WindowControlArea::Close)
                     .child(
                         div()
