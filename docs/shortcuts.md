@@ -17,6 +17,7 @@ Single-letter keys work only while you are not typing.
 | Open the View menu | `Alt+V` |
 | Left sidebar | `Ctrl+B` |
 | Right sidebar | `Ctrl+I` |
+| Both sidebars | `Ctrl+Shift+B` |
 | Full screen | `F11` |
 
 ## Navigation

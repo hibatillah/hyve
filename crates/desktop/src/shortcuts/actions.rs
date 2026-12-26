@@ -39,6 +39,16 @@ impl Hyve {
                 self.inspector.invalidate();
                 cx.notify();
             }
+            BothSidebars => {
+                let settings = self.app.settings();
+                let show = !settings.left_sidebar_visible && !settings.right_sidebar_visible;
+                self.save(cx, |settings| {
+                    settings.left_sidebar_visible = show;
+                    settings.right_sidebar_visible = show;
+                });
+                self.inspector.invalidate();
+                cx.notify();
+            }
             FullScreen => {
                 self.pointer_at_top = false;
                 window.toggle_fullscreen();

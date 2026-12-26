@@ -70,6 +70,7 @@ commands! {
     ViewMenu => "view.menu", "View", "Open the View menu", "alt-v", Gallery;
     LeftSidebar => "view.left_sidebar", "View", "Left sidebar", "ctrl-b", Everywhere;
     RightSidebar => "view.right_sidebar", "View", "Right sidebar", "ctrl-i", Everywhere;
+    BothSidebars => "view.both_sidebars", "View", "Both sidebars", "ctrl-shift-b", Everywhere;
     FullScreen => "view.full_screen", "View", "Full screen", "f11", Everywhere;
     GoInbox => "go.inbox", "Navigation", "Inbox", "ctrl-1", Everywhere;
     GoAll => "go.all", "Navigation", "All", "ctrl-2", Everywhere;

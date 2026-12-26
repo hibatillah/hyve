@@ -62,6 +62,24 @@ fn sidebars_hide_and_return(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn one_key_toggles_both_sidebars(cx: &mut TestAppContext) {
+    let screen = Screen::new(cx, 2);
+    let visible = |cx: &mut TestAppContext| {
+        screen.read(cx, |hyve| {
+            let settings = hyve.app().settings();
+            (settings.left_sidebar_visible, settings.right_sidebar_visible)
+        })
+    };
+    screen.press(cx, "ctrl-shift-b");
+    assert_eq!(visible(cx), (false, false));
+    screen.press(cx, "ctrl-shift-b");
+    assert_eq!(visible(cx), (true, true));
+    // With only one open, the key closes it.
+    screen.press(cx, "ctrl-b ctrl-shift-b");
+    assert_eq!(visible(cx), (false, false));
+}
+
+#[gpui_kit::test]
 fn dragging_a_sidebar_edge_resizes_it_within_limits(cx: &mut TestAppContext) {
     let screen = Screen::new(cx, 2);
     let width = |cx: &mut TestAppContext| screen.read(cx, |hyve| hyve.app().settings().left_sidebar_width);
