@@ -8,6 +8,8 @@ pub enum Page {
     Items(View),
     /// The folder cards.
     Folders,
+    /// All tags.
+    Tags,
 }
 
 #[derive(Debug)]
@@ -36,7 +38,7 @@ impl Browse {
     pub fn view(&self) -> Option<View> {
         match self.page {
             Page::Items(view) => Some(view),
-            Page::Folders => None,
+            Page::Folders | Page::Tags => None,
         }
     }
 

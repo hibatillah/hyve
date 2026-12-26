@@ -426,6 +426,8 @@ impl Hyve {
             Some(View::Inbox) => "Inbox".into(),
             Some(View::Trash) => "Trash".into(),
             Some(View::All) => "All".into(),
+            Some(View::RecentlyUsed) => "Recently used".into(),
+            None if self.browse.page == crate::search::browse::Page::Tags => "Tags".into(),
             None => "Folders".into(),
         };
         let mut section = Self::section("Summary", &tokens).child(div().text_size(px(15.0)).child(title));
@@ -435,7 +437,13 @@ impl Hyve {
                 .child(Self::info_row("Videos", videos.to_string(), &tokens))
                 .child(Self::info_row("Total size", format::size(total), &tokens));
         } else {
-            section = section.child(Self::info_row("Folders", self.app.library().folders.len().to_string(), &tokens));
+            let library = self.app.library();
+            let (label, count) = if self.browse.page == crate::search::browse::Page::Tags {
+                ("Tags", library.tags.len())
+            } else {
+                ("Folders", library.folders.len())
+            };
+            section = section.child(Self::info_row(label, count.to_string(), &tokens));
         }
         vec![section.into_any_element()]
     }
@@ -459,15 +467,14 @@ impl Hyve {
             .id("inspector")
             .absolute()
             .top(px(GAP))
-            .right(px(GAP))
+            .right(px(GAP - metrics.right_offset))
             .w(px(metrics.right))
             .h(px(metrics.window.1 - GAP * 2.0))
             .flex()
             .flex_col()
             .rounded(tokens.panel_radius)
             .bg(tokens.sidebar)
-            .border_1()
-            .border_color(tokens.border)
+            .shadow_md()
             // The window buttons sit on this row.
             .child(div().h(px(38.0)).flex_none().window_control_area(WindowControlArea::Drag))
             .child(

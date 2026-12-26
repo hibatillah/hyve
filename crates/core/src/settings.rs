@@ -85,12 +85,12 @@ impl Default for ItemInfo {
     }
 }
 
-pub const LEFT_SIDEBAR_DEFAULT: f32 = 220.0;
-pub const LEFT_SIDEBAR_MINIMUM: f32 = 180.0;
-pub const LEFT_SIDEBAR_MAXIMUM: f32 = 360.0;
-pub const RIGHT_SIDEBAR_DEFAULT: f32 = 300.0;
+pub const LEFT_SIDEBAR_DEFAULT: f32 = 260.0;
+pub const LEFT_SIDEBAR_MINIMUM: f32 = 260.0;
+pub const LEFT_SIDEBAR_MAXIMUM: f32 = 288.0;
+pub const RIGHT_SIDEBAR_DEFAULT: f32 = 280.0;
 pub const RIGHT_SIDEBAR_MINIMUM: f32 = 260.0;
-pub const RIGHT_SIDEBAR_MAXIMUM: f32 = 440.0;
+pub const RIGHT_SIDEBAR_MAXIMUM: f32 = 396.0;
 /// The right sidebar closes itself when the gallery would get narrower than this.
 pub const GALLERY_MINIMUM: f32 = 360.0;
 

@@ -11,6 +11,8 @@ mod toolbar;
 mod window_buttons;
 pub(crate) use toolbar::ViewMenu;
 
+use std::time::Instant;
+
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::color_picker::{ColorPickerEvent, ColorPickerState};
 use gpui_kit::{
@@ -26,7 +28,7 @@ use hyve_core::{
     },
 };
 use hyve_layout::Rect;
-use hyve_ui::Tokens;
+use hyve_ui::{Tokens, motion};
 
 use crate::{
     benchmark::Benchmark,
@@ -45,9 +47,43 @@ use crate::{
     shell::toast::Toast,
 };
 
-pub(crate) const GAP: f32 = 8.0;
+pub(crate) const GAP: f32 = 6.0;
 pub(crate) const TOOLBAR_HEIGHT: f32 = 44.0;
 pub(crate) const FILTER_BAR_HEIGHT: f32 = 40.0;
+
+/// A sidebar on its way in or out: 0 is off screen, 1 is in place.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Slide {
+    from: f32,
+    to: f32,
+    started: Instant,
+}
+
+impl Slide {
+    fn resting(shown: bool) -> Self {
+        let value = if shown { 1.0 } else { 0.0 };
+        Self { from: value, to: value, started: Instant::now() }
+    }
+
+    fn value(&self) -> f32 {
+        if self.from == self.to {
+            return self.to;
+        }
+        let progress = self.started.elapsed().as_secs_f32() / motion::PANEL.as_secs_f32();
+        self.from + (self.to - self.from) * motion::ease_out(progress)
+    }
+
+    fn aim(&mut self, shown: bool, animate: bool) {
+        let to = if shown { 1.0 } else { 0.0 };
+        if self.to != to {
+            *self = Self { from: if animate { self.value() } else { to }, to, started: Instant::now() };
+        }
+    }
+
+    fn moving(&self) -> bool {
+        self.from != self.to && self.started.elapsed() < motion::PANEL
+    }
+}
 
 /// Which sidebar edge is being dragged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +99,9 @@ pub(crate) struct Metrics {
     /// Sidebar widths; zero when hidden.
     pub left: f32,
     pub right: f32,
+    /// How far each sidebar is still outside the window while it slides.
+    pub left_offset: f32,
+    pub right_offset: f32,
     /// The solid middle column.
     pub content: Rect,
     /// The gallery inside it.
@@ -80,6 +119,8 @@ pub struct Hyve {
     pub(crate) left_width: f32,
     pub(crate) right_width: f32,
     pub(crate) resizing: Option<Side>,
+    left_slide: Slide,
+    right_slide: Slide,
     pub(crate) menu: Option<Menu>,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) settings_panel: Option<SettingsPanel>,
@@ -151,6 +192,8 @@ impl Hyve {
             order: Vec::new(),
             gallery: Gallery::new(),
             resizing: None,
+            left_slide: Slide::resting(settings.left_sidebar_visible),
+            right_slide: Slide::resting(settings.right_sidebar_visible),
             menu: None,
             dialog: None,
             settings_panel: None,
@@ -257,18 +300,20 @@ impl Hyve {
     pub(crate) fn metrics(&self, window: &Window) -> Metrics {
         let size = window.viewport_size();
         let (width, height) = (f32::from(size.width), f32::from(size.height));
-        let settings = self.app.settings();
-        let left = if settings.left_sidebar_visible { self.left_width } else { 0.0 };
-        let mut right = if settings.right_sidebar_visible { self.right_width } else { 0.0 };
-        let column = |sidebar: f32| if sidebar > 0.0 { sidebar + GAP * 2.0 } else { 0.0 };
+        let (left_shown, right_shown) = (self.left_slide.value(), self.right_slide.value());
+        let left = if left_shown > 0.0 { self.left_width } else { 0.0 };
+        let mut right = if right_shown > 0.0 { self.right_width } else { 0.0 };
+        let full = |sidebar: f32| if sidebar > 0.0 { sidebar + GAP * 2.0 } else { 0.0 };
         // The right sidebar gives way before the gallery gets too narrow to use.
-        if width - column(left) - column(right) < GALLERY_MINIMUM {
+        if width - full(left) - full(right) < GALLERY_MINIMUM {
             right = 0.0;
         }
-        let content = Rect::new(column(left), 0.0, (width - column(left) - column(right)).max(0.0), height);
+        let (left_column, right_column) = (full(left) * left_shown, full(right) * right_shown);
+        let (left_offset, right_offset) = (full(left) - left_column, full(right) - right_column);
+        let content = Rect::new(left_column, 0.0, (width - left_column - right_column).max(0.0), height);
         let top = TOOLBAR_HEIGHT + if self.filter_bar { FILTER_BAR_HEIGHT } else { 0.0 };
         let gallery = Rect::new(content.x, top, content.width, (height - top).max(0.0));
-        Metrics { window: (width, height), left, right, content, gallery }
+        Metrics { window: (width, height), left, right, left_offset, right_offset, content, gallery }
     }
 
     fn drag_sidebar(&mut self, x: f32, window: &Window, cx: &mut Context<Self>) {
@@ -328,6 +373,12 @@ impl Render for Hyve {
             window.focus(&self.focus, cx);
         }
         let tokens = Tokens::get(cx);
+        let settings = self.app.settings();
+        self.left_slide.aim(settings.left_sidebar_visible, self.gallery.animate);
+        self.right_slide.aim(settings.right_sidebar_visible, self.gallery.animate);
+        if self.left_slide.moving() || self.right_slide.moving() {
+            window.request_animation_frame();
+        }
         let metrics = self.metrics(window);
         let fullscreen = window.is_fullscreen();
         self.benchmark_frame(window, cx);
@@ -384,20 +435,21 @@ impl Render for Hyve {
                     .child(match self.browse.page {
                         Page::Items(_) => self.render_gallery(&metrics, window, cx),
                         Page::Folders => self.render_folder_page(&metrics, window, cx),
+                        Page::Tags => self.render_tag_page(&metrics, cx),
                     })
                     .child(self.render_drop_overlay(cx)),
             )
             .when(metrics.left > 0.0, |root| {
                 root.child(self.render_sidebar(&metrics, cx)).child(self.resize_handle(
                     Side::Left,
-                    GAP + metrics.left,
+                    GAP + metrics.left - metrics.left_offset,
                     cx,
                 ))
             })
             .when(metrics.right > 0.0, |root| {
                 root.child(self.render_inspector(&metrics, window, cx)).child(self.resize_handle(
                     Side::Right,
-                    metrics.window.0 - GAP - metrics.right,
+                    metrics.window.0 - GAP - metrics.right + metrics.right_offset,
                     cx,
                 ))
             })

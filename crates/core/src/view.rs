@@ -11,6 +11,8 @@ pub enum View {
     Folder(FolderId),
     Tag(TagId),
     Trash,
+    /// Items that were opened, the latest first.
+    RecentlyUsed,
 }
 
 /// Where new or dropped items go.
@@ -40,7 +42,7 @@ impl View {
     /// a tag saves to Inbox with that tag, Trash rejects.
     pub fn destination(self) -> Result<Destination, DropRejected> {
         match self {
-            View::Inbox | View::All => Ok(Destination::default()),
+            View::Inbox | View::All | View::RecentlyUsed => Ok(Destination::default()),
             View::Folder(folder_id) => Ok(Destination::folder(folder_id)),
             View::Tag(tag_id) => Ok(Destination::tag(tag_id)),
             View::Trash => Err(DropRejected::Trash),
@@ -58,6 +60,7 @@ impl View {
             View::Folder(folder_id) => item.folder_ids.iter().any(|id| *id == folder_id || subfolder_ids.contains(id)),
             View::Tag(tag_id) => item.tag_ids.contains(&tag_id),
             View::Trash => false,
+            View::RecentlyUsed => item.opened_at.is_some(),
         }
     }
 }

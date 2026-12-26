@@ -261,6 +261,7 @@ impl Hyve {
         if let Err(error) = self.app.mark_opened(id, hyve_core::now_millis()) {
             log::error!(target: "hyve", "could not note the opening: {error:#}");
         }
+        self.refresh_stats();
     }
 
     pub(crate) fn open_external(&mut self, id: ItemId, cx: &mut Context<Self>) {

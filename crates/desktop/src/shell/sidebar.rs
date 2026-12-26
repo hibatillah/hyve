@@ -8,13 +8,14 @@ use std::{
 use gpui_kit::{
     AnyElement, ClickEvent, Context, DragMoveEvent, ExternalPaths, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled, WindowControlArea,
-    base::TestSupportExt, div, prelude::FluentBuilder, px,
+    base::TestSupportExt, div, img, prelude::FluentBuilder, px,
 };
 use hyve_core::{Destination, FolderId, TagId, View, library::Counts, shortcuts::Command};
 use hyve_ui::{Tokens, icon, motion, widgets};
 
 use crate::{
     Hyve,
+    folders::PAD,
     gallery::drag::{DraggedItems, Target},
     search::browse::Page,
     shell::menu::{Choice, Entry},
@@ -32,6 +33,9 @@ pub(crate) struct Stats {
 #[derive(Default)]
 pub(crate) struct SidebarState {
     pub collapsed: HashSet<FolderId>,
+    /// The whole Folders or Tags list is folded away.
+    folders_closed: bool,
+    tags_closed: bool,
     pub stats: Stats,
     /// A closed folder under a drag, and since when.
     spring: Option<(FolderId, Instant)>,
@@ -195,10 +199,137 @@ impl Hyve {
         entries
     }
 
+    /// Three small pictures fanned at the right end of a row, shown while the pointer is on it.
+    fn fan(&mut self, view: View, group: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        const SIDE: f32 = 20.0;
+        let ids = self.app.library().covers(view, 3);
+        let pictures: Vec<AnyElement> = ids
+            .into_iter()
+            .zip([(10.0, 0), (20.0, -12), (0.0, 12)])
+            .rev()
+            .filter_map(|(id, (right, tilt))| {
+                let image = self.cover(id, tilt, (SIDE as u32, SIDE as u32), cx)?;
+                let canvas = img(image).size(px(SIDE + PAD * 2.0));
+                Some(div().absolute().right(px(right - PAD)).top(px(-PAD)).child(canvas).into_any_element())
+            })
+            .collect();
+        div()
+            .absolute()
+            .right_0()
+            .top_0()
+            .w(px(SIDE + 20.0))
+            .h(px(SIDE))
+            .opacity(0.0)
+            .group_hover(group, |style| style.opacity(1.0))
+            .children(pictures)
+            .into_any_element()
+    }
+
+    /// A nav row whose right end shows its count, and a fan of its newest pictures under the pointer.
+    fn preview_row(
+        &mut self,
+        id: &'static str,
+        name: &'static str,
+        label: &'static str,
+        count: usize,
+        view: View,
+        cx: &mut Context<Self>,
+    ) -> Stateful<gpui_kit::Div> {
+        let tokens = Tokens::get(cx);
+        let fan = self.fan(view, id, cx);
+        self.nav_row(id, name, label.into(), None, view, cx).group(id).child(
+            div()
+                .relative()
+                .flex_none()
+                .min_w(px(40.0))
+                .h(px(20.0))
+                .flex()
+                .items_center()
+                .justify_end()
+                .when(count > 0, |slot| {
+                    slot.child(
+                        div()
+                            .text_size(px(hyve_ui::size::TEXT_SMALL))
+                            .text_color(tokens.muted)
+                            .group_hover(id, |style| style.opacity(0.0))
+                            .child(count.to_string()),
+                    )
+                })
+                .child(fan),
+        )
+    }
+
+    /// "Folders" or "Tags": the label opens the page; the chevron and plus show under the pointer.
+    fn section_heading(&self, section: Section, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = Tokens::get(cx);
+        let Section { id, label, page, closed, group, fold_id, add_id, add_label } = section;
+        let small = |id: &'static str, name: &'static str, label: &'static str| {
+            widgets::icon_button(id, name, label, false, cx)
+                .size(px(20.0))
+                .opacity(0.0)
+                .group_hover(group, |style| style.opacity(1.0))
+        };
+        let fold = if closed { ("chevron-right", "Expand") } else { ("chevron-down", "Collapse") };
+        let tags = page == Page::Tags;
+        div()
+            .id(id)
+            .group(group)
+            .h(px(hyve_ui::size::CONTROL))
+            .mt(px(8.0))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(2.0))
+            .px(px(8.0))
+            .rounded(tokens.control_radius)
+            .text_size(px(hyve_ui::size::TEXT_SMALL))
+            .text_color(tokens.muted)
+            .aria_label(label)
+            .cursor_pointer()
+            .when(self.browse.page == page, |heading| heading.bg(tokens.selected))
+            .child(label)
+            .child(
+                small(fold_id, fold.0, fold.1)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        let closed =
+                            if tags { &mut this.sidebar.tags_closed } else { &mut this.sidebar.folders_closed };
+                        *closed = !*closed;
+                        cx.notify();
+                    }))
+                    .test_support(),
+            )
+            .child(div().flex_1())
+            .child(
+                small(add_id, "plus", add_label)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        if tags {
+                            this.ask_new_tag(window, cx);
+                        } else {
+                            this.run(Command::NewFolder, window, cx);
+                        }
+                    }))
+                    .test_support(),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx)))
+            .test_support()
+            .into_any_element()
+    }
+
+    pub(crate) fn tag_menu(&self, tag: TagId) -> Vec<Entry> {
+        vec![
+            Entry::new("Rename…", Choice::RenameTag(tag)).icon("pencil"),
+            Entry::new("Delete tag", Choice::DeleteTag(tag)).icon("trash"),
+        ]
+    }
+
     pub(crate) fn render_sidebar(&mut self, metrics: &Metrics, cx: &mut Context<Self>) -> AnyElement {
         let tokens = Tokens::get(cx);
         let counts = self.sidebar.stats.counts.as_ref();
-        let (inbox, all, trash) = counts.map_or((0, 0, 0), |counts| (counts.inbox, counts.all, counts.trash));
+        let (inbox, all, trash, recent) =
+            counts.map_or((0, 0, 0, 0), |counts| (counts.inbox, counts.all, counts.trash, counts.recent));
+        let can_add = self.browse.destination().is_ok();
 
         let mut folders = Vec::new();
         let library = self.app.library();
@@ -216,21 +347,25 @@ impl Hyve {
                 }
             }
         }
+        if self.sidebar.folders_closed {
+            folders.clear();
+        }
         let tags: Vec<(TagId, String)> = self.app.library().tags.iter().map(|tag| (tag.id, tag.name.clone())).collect();
         let tags: Vec<AnyElement> = tags
             .into_iter()
+            .filter(|_| !self.sidebar.tags_closed)
             .map(|(tag, name)| {
-                let count = self.sidebar.stats.tags.get(&tag).copied().unwrap_or(0);
+                let count = self.sidebar.stats.tag_count(tag);
                 let row = self
                     .nav_row(("tag", tag.0 as u64), "tag", name.into(), Some(count), View::Tag(tag), cx)
+                    // Lines up with the folder rows, whose chevron slot comes first.
+                    .gap(px(6.0))
+                    .pl(px(22.0))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                             cx.stop_propagation();
-                            let entries = vec![
-                                Entry::new("Rename…", Choice::RenameTag(tag)).icon("pencil"),
-                                Entry::new("Delete tag", Choice::DeleteTag(tag)).icon("trash"),
-                            ];
+                            let entries = this.tag_menu(tag);
                             this.open_menu(event.position, entries, cx);
                         }),
                     );
@@ -246,47 +381,44 @@ impl Hyve {
                 this.import_paths(paths.paths().to_vec(), Destination::default(), window, cx);
             }))
             .test_support();
-        let all_row = self.nav_row("nav-all", "images", "All".into(), Some(all), View::All, cx).test_support();
+        let all_row = self.preview_row("nav-all", "images", "All", all, View::All, cx).test_support();
+        let recent_row =
+            self.preview_row("nav-recent", "clock", "Recently used", recent, View::RecentlyUsed, cx).test_support();
         let trash_row = self.nav_row("nav-trash", "trash", "Trash".into(), Some(trash), View::Trash, cx);
         let trash_row = self.drop_row(trash_row, Target::Trash, None, cx).test_support();
 
-        let heading = |id: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .h(px(24.0))
-                .mt(px(10.0))
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_between()
-                .px(px(8.0))
-                .text_size(px(hyve_ui::size::TEXT_SMALL))
-                .text_color(tokens.muted)
-                .aria_label(label)
-        };
-        let folders_heading = heading("nav-folders", "Folders")
-            .cursor_pointer()
-            .when(self.browse.page == Page::Folders, |heading| {
-                heading.bg(tokens.selected).rounded(tokens.control_radius)
-            })
-            .child("Folders")
-            .child(
-                widgets::icon_button("new-folder", "plus", "New folder", false, cx)
-                    .size(px(20.0))
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        cx.stop_propagation();
-                        this.run(Command::NewFolder, window, cx);
-                    }))
-                    .test_support(),
-            )
-            .on_click(cx.listener(|this, _, window, cx| this.run(Command::GoFolders, window, cx)))
-            .test_support();
+        let folders_heading = self.section_heading(
+            Section {
+                id: "nav-folders",
+                label: "Folders",
+                page: Page::Folders,
+                closed: self.sidebar.folders_closed,
+                group: "folders-heading",
+                fold_id: "fold-folders",
+                add_id: "new-folder",
+                add_label: "New folder",
+            },
+            cx,
+        );
+        let tags_heading = self.section_heading(
+            Section {
+                id: "nav-tags",
+                label: "Tags",
+                page: Page::Tags,
+                closed: self.sidebar.tags_closed,
+                group: "tags-heading",
+                fold_id: "fold-tags",
+                add_id: "new-tag",
+                add_label: "New tag",
+            },
+            cx,
+        );
 
         div()
             .id("sidebar")
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.leave_field(window, cx)))
             .absolute()
-            .left(px(GAP))
+            .left(px(GAP - metrics.left_offset))
             .top(px(GAP))
             .w(px(metrics.left))
             .h(px(metrics.window.1 - GAP * 2.0))
@@ -295,20 +427,27 @@ impl Hyve {
             .p(px(6.0))
             .rounded(tokens.panel_radius)
             .bg(tokens.sidebar)
-            .border_1()
-            .border_color(tokens.border)
+            .shadow_md()
             .child(
                 div()
                     .h(px(34.0))
                     .flex()
                     .flex_none()
                     .items_center()
-                    .child(div().flex_1().h_full().window_control_area(WindowControlArea::Drag))
-                    .child(
-                        widgets::icon_button("settings", "settings", "Settings", false, cx)
-                            .on_click(cx.listener(|this, _, window, cx| this.run(Command::OpenSettings, window, cx)))
-                            .test_support(),
-                    ),
+                    .gap(px(2.0))
+                    .child(self.tool(
+                        "collapse-left",
+                        "panel-left",
+                        "Collapse sidebar",
+                        Command::LeftSidebar,
+                        false,
+                        cx,
+                    ))
+                    .child(self.tool("settings", "settings", "Settings", Command::OpenSettings, false, cx))
+                    .when(can_add, |bar| {
+                        bar.child(self.tool("add-button", "plus", "Add files", Command::AddFiles, false, cx))
+                    })
+                    .child(div().flex_1().h_full().window_control_area(WindowControlArea::Drag)),
             )
             .child(
                 div()
@@ -321,9 +460,10 @@ impl Hyve {
                     .overflow_y_scroll()
                     .child(inbox_row)
                     .child(all_row)
+                    .child(recent_row)
                     .child(folders_heading)
                     .children(folders)
-                    .when(!tags.is_empty(), |list| list.child(heading("nav-tags", "Tags").child("Tags")))
+                    .child(tags_heading)
                     .children(tags),
             )
             .child(div().flex_none().pt(px(4.0)).child(trash_row))
@@ -332,7 +472,23 @@ impl Hyve {
     }
 }
 
+/// What differs between the Folders and Tags headings.
+struct Section {
+    id: &'static str,
+    label: &'static str,
+    page: Page,
+    closed: bool,
+    group: &'static str,
+    fold_id: &'static str,
+    add_id: &'static str,
+    add_label: &'static str,
+}
+
 impl Stats {
+    pub fn tag_count(&self, tag: TagId) -> usize {
+        self.tags.get(&tag).copied().unwrap_or(0)
+    }
+
     pub fn folder_count(&self, folder: FolderId) -> usize {
         self.folders.get(&folder).copied().unwrap_or(0)
     }

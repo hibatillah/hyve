@@ -14,21 +14,21 @@ Source: https://claude.ai/artifact/H1FrQvx38rVLnB6y3B9Km8. Status: todo, done, n
 | 8 | Better icons; sidebar icons filled and softly shaded | done | Own filled two-tone icons for sidebar, filter, date, settings. |
 | 9 | Scrollbar hidden unless pointer is on its strip | done | Hidden until the pointer is on its 14 px strip or dragging. Checked with driver screenshots. |
 | 10 | New app logo (masonry) | done | Close crop of a masonry grid; app, installer and extension icons redrawn. |
-| 11 | Left sidebar collapses like the right | todo | |
-| 12 | Sidebars slide in from their window edge | todo | |
-| 13 | Both sidebars: right one's current minimum width | todo | |
-| 14 | Maximum width: right 90%, left 80% of current | todo | |
-| 15 | No sidebar borders; thin smooth shadow | todo | |
-| 16 | Dark sidebar neutral-900 | todo | |
-| 17 | Window-edge padding one Tailwind step smaller | todo | |
-| 18 | Top buttons: collapse, settings, add | todo | |
-| 19 | Recently used page with hover fan preview | todo | |
-| 20 | Recently added hover preview on Inbox or All, with reason | todo | |
-| 21 | Folders and Tags expandable; label opens page; chevron and plus on hover | todo | |
-| 22 | Folder look from Hyve Web | todo | |
-| 23 | Tag manager needed? | todo | |
-| 24 | Does SOOTY's duplicates use AI? | todo | |
-| 25 | No Unsorted item | todo | |
+| 11 | Left sidebar collapses like the right | done | Collapse button at the top of the left sidebar; Ctrl+B; a button in the toolbar brings it back. |
+| 12 | Sidebars slide in from their window edge | done | Both sidebars slide in and out over 240 ms. Off when animations are off. |
+| 13 | Both sidebars: right one's current minimum width | done | Both minimums are 260 px. |
+| 14 | Maximum width: right 90%, left 80% of current | done | Right 396 px (90% of 440), left 288 px (80% of 360). The left range is now 260 to 288. |
+| 15 | No sidebar borders; thin smooth shadow | done | Borders replaced by a soft shadow. |
+| 16 | Dark sidebar neutral-900 | done | Dark sidebars are neutral-900 over black. |
+| 17 | Window-edge padding one Tailwind step smaller | done | Edge padding 8 px to 6 px (Tailwind 2 to 1.5). Please check it again. |
+| 18 | Top buttons: collapse, settings, add | done | Collapse, Settings, Add, in that order. Add left the toolbar. |
+| 19 | Recently used page with hover fan preview | done | Recently used row and page (opened or previewed, latest first); a fan of three pictures on hover. |
+| 20 | Recently added hover preview on Inbox or All, with reason | done | Put on All: it holds every new item, including those added straight into a folder, which Inbox misses. |
+| 21 | Folders and Tags expandable; label opens page; chevron and plus on hover | done | Tags match Folders; label opens the page; chevron and plus show on hover; New tag added. |
+| 22 | Folder look from Hyve Web | done | Folder card follows Hyve Web: tab, three peeking pictures that rise on hover, front panel. No frosted blur (GPUI cannot blur inside a window). |
+| 23 | Tag manager needed? | done | Answer: no separate tag manager needed. The Tags page and right click create, rename, and delete. SOOTY's extra is merge, groups, and aliases; add merge if duplicate tags appear. |
+| 24 | Does SOOTY's duplicates use AI? | done | Answer: yes. SOOTY breakdown section 9 lists duplicates with AI, on a local SigLIP 2 model (about 1.5 GB). Nothing built. |
+| 25 | No Unsorted item | done | Hyve has no Unsorted entry. |
 | 26 | Remove back and next; search stays left | todo | |
 | 27 | No header; pictures scroll to the top; two floating bars | todo | |
 | 28 | Propose a look for the bars and show it | todo | |

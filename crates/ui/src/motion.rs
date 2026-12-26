@@ -4,6 +4,8 @@ use std::time::Duration;
 
 /// Hover highlights.
 pub const HOVER: Duration = Duration::from_millis(120);
+/// A sidebar sliding in or out.
+pub const PANEL: Duration = Duration::from_millis(240);
 /// Menus, dialogs, and the toast.
 pub const MENU: Duration = Duration::from_millis(200);
 /// The preview growing from its tile, and shrinking back.

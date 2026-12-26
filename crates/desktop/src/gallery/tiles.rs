@@ -39,6 +39,7 @@ impl Hyve {
             match self.browse.view() {
                 Some(View::Trash) => ("Trash is empty", "Items stay here for 30 days."),
                 Some(View::Inbox) => ("Inbox is empty", "Items without a folder show here."),
+                Some(View::RecentlyUsed) => ("Nothing used yet", "Items you open or preview show here."),
                 _ => ("Drop files here", "Images and MP4 videos. Or press Ctrl+O, or Ctrl+V to paste."),
             }
         };

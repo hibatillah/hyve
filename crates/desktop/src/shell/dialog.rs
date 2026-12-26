@@ -22,6 +22,7 @@ pub(crate) enum Action {
     NewFolder { parent: Option<FolderId>, items: Vec<ItemId> },
     RenameFolder(FolderId),
     RenameTag(TagId),
+    NewTag,
     RenameItem(ItemId),
     TagItems(Vec<ItemId>),
     DeleteFolder(FolderId),
@@ -108,6 +109,10 @@ impl Hyve {
             None => "New folder".into(),
         };
         self.prompt(&title, String::new(), "Create", Action::NewFolder { parent, items }, window, cx);
+    }
+
+    pub(crate) fn ask_new_tag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.prompt("New tag", String::new(), "Create", Action::NewTag, window, cx);
     }
 
     pub(crate) fn ask_rename_folder(&mut self, id: FolderId, window: &mut Window, cx: &mut Context<Self>) {
@@ -210,6 +215,13 @@ impl Hyve {
             }
             Action::RenameTag(id) => {
                 let result = self.app.rename_tag(id, &value);
+                self.apply(result, cx);
+            }
+            Action::NewTag => {
+                let result = self.app.add_tag(&[], &value).map(|mut change| {
+                    change.label = "Tag created".into();
+                    change
+                });
                 self.apply(result, cx);
             }
             Action::RenameItem(id) => {

@@ -30,6 +30,8 @@ impl Hyve {
         let library = self.app.library();
         match self.browse.page {
             Page::Folders => "Folders".into(),
+            Page::Tags => "Tags".into(),
+            Page::Items(View::RecentlyUsed) => "Recently used".into(),
             Page::Items(View::Inbox) => "Inbox".into(),
             Page::Items(View::All) => "All".into(),
             Page::Items(View::Trash) => "Trash".into(),
@@ -45,7 +47,7 @@ impl Hyve {
         }
     }
 
-    fn tool(
+    pub(super) fn tool(
         &self,
         id: &'static str,
         name: &'static str,
@@ -66,7 +68,7 @@ impl Hyve {
         let tokens = Tokens::get(cx);
         let count = match self.browse.page {
             Page::Items(_) => Some(self.order.len()),
-            Page::Folders => None,
+            Page::Folders | Page::Tags => None,
         };
         let selected = self.selection.len();
         let settings = self.app.settings();
@@ -88,6 +90,9 @@ impl Hyve {
             .when(left_hidden, |bar| {
                 bar.child(self.tool("show-left", "panel-left", "Show left sidebar", Command::LeftSidebar, false, cx))
                     .child(self.tool("open-settings", "settings", "Settings", Command::OpenSettings, false, cx))
+                    .when(can_add, |bar| {
+                        bar.child(self.tool("add-button", "plus", "Add files", Command::AddFiles, false, cx))
+                    })
             })
             .child(
                 widgets::icon_button("back", "chevron-left", "Back", false, cx)
@@ -157,7 +162,6 @@ impl Hyve {
                     }))
                     .test_support(),
             )
-            .when(can_add, |bar| bar.child(self.tool("add-button", "plus", "Add files", Command::AddFiles, false, cx)))
             .test_support()
             .into_any_element()
     }

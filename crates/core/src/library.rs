@@ -36,6 +36,7 @@ pub struct Counts {
     pub inbox: usize,
     pub all: usize,
     pub trash: usize,
+    pub recent: usize,
 }
 
 impl Library {
@@ -103,7 +104,10 @@ impl Library {
                 scored.into_iter().map(|(_, id)| id).collect()
             }
             None => {
-                items.sort_by(|a, b| query.sort.compare(a, b));
+                match view {
+                    View::RecentlyUsed => items.sort_by_key(|item| (std::cmp::Reverse(item.opened_at), item.id)),
+                    _ => items.sort_by(|a, b| query.sort.compare(a, b)),
+                }
                 items.into_iter().map(|item| item.id).collect()
             }
         }
@@ -117,6 +121,7 @@ impl Library {
             } else {
                 counts.all += 1;
                 counts.inbox += usize::from(item.folder_ids.is_empty());
+                counts.recent += usize::from(item.opened_at.is_some());
             }
         }
         counts
@@ -153,12 +158,17 @@ impl Library {
         counts
     }
 
-    /// The newest items of a folder, for the folder card.
-    pub fn folder_covers(&self, folder_id: FolderId, limit: usize) -> Vec<ItemId> {
-        let subfolders = self.subfolder_ids(folder_id);
-        let view = View::Folder(folder_id);
+    /// The items shown on a folder card or a hover preview: last used for Recently used, else last added.
+    pub fn covers(&self, view: View, limit: usize) -> Vec<ItemId> {
+        let subfolders = match view {
+            View::Folder(folder_id) => self.subfolder_ids(folder_id),
+            _ => Vec::new(),
+        };
         let mut items: Vec<&Item> = self.items.values().filter(|item| view.contains(item, &subfolders)).collect();
-        items.sort_by(|a, b| Sort::default().compare(a, b));
+        match view {
+            View::RecentlyUsed => items.sort_by_key(|item| (std::cmp::Reverse(item.opened_at), item.id)),
+            _ => items.sort_by(|a, b| Sort::default().compare(a, b)),
+        }
         items.into_iter().take(limit).map(|item| item.id).collect()
     }
 
@@ -235,6 +245,19 @@ mod tests {
     }
 
     #[test]
+    fn recently_used_holds_opened_items_latest_first() {
+        let mut library = Library::default();
+        for (id, opened) in [(1, Some(10)), (2, None), (3, Some(20))] {
+            let mut item = sample_item(ItemId(id), "picture");
+            item.opened_at = opened;
+            library.items.insert(item.id, item);
+        }
+        assert_eq!(library.visible(View::RecentlyUsed, &Query::default()), [ItemId(3), ItemId(1)]);
+        assert_eq!(library.covers(View::RecentlyUsed, 1), [ItemId(3)]);
+        assert_eq!(library.counts().recent, 2);
+    }
+
+    #[test]
     fn views_select_the_right_items() {
         let library = library();
         let query = Query { include_subfolders: true, ..Default::default() };
@@ -248,7 +271,7 @@ mod tests {
     #[test]
     fn counts_do_not_count_an_item_twice_in_a_parent() {
         let library = library();
-        assert_eq!(library.counts(), Counts { inbox: 1, all: 3, trash: 1 });
+        assert_eq!(library.counts(), Counts { inbox: 1, all: 3, trash: 1, recent: 0 });
         assert_eq!(library.folder_counts(true)[&FolderId(1)], 2);
         assert_eq!(library.folder_counts(false)[&FolderId(1)], 1);
         assert_eq!(library.folder_path(FolderId(2)), "Design / Posters");

@@ -4,11 +4,12 @@ use std::sync::Arc;
 
 use gpui_kit::AppContext as _;
 use gpui_kit::{
-    AnyElement, Context, ExternalPaths, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
-    RenderImage, SharedString, StatefulInteractiveElement, Styled, Window, base::TestSupportExt, div, img, px,
+    AnyElement, Context, ExternalPaths, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, RenderImage, SharedString, StatefulInteractiveElement, Styled, Window, base::TestSupportExt, div,
+    img, px,
 };
-use hyve_core::{Destination, FolderId, ItemId, Orientation, View, shortcuts::Command};
-use hyve_ui::{ImageStore, Tokens, icon, render_image};
+use hyve_core::{Destination, FolderId, ItemId, Orientation, TagId, View, shortcuts::Command};
+use hyve_ui::{ImageStore, Tokens, icon, render_image, widgets};
 
 use crate::{
     Hyve,
@@ -17,14 +18,15 @@ use crate::{
     shell::Metrics,
 };
 
-const CARD_WIDTH: f32 = 220.0;
-const CARD_HEIGHT: f32 = 176.0;
-const PHOTO: f32 = 96.0;
-/// Room a tilted photo needs around itself.
-const CANVAS: f32 = 112.0;
-const TILTS: [i8; 3] = [-7, 2, 8];
+const CARD_WIDTH: f32 = 240.0;
+const CARD_HEIGHT: f32 = 200.0;
+/// Room a tilted picture needs around itself.
+pub(crate) const PAD: f32 = 8.0;
+/// The three pictures peeking out of a card: left, top, width, degrees. The newest, in the middle, is first.
+const PEEKS: [(f32, f32, f32, i8); 3] = [(69.0, 24.0, 94.0, 0), (14.0, 34.0, 81.0, -2), (149.0, 32.0, 76.0, 3)];
+const PEEK_HEIGHT: f32 = 100.0;
 
-pub(crate) struct Covers(ImageStore<(ItemId, Orientation, i8)>);
+pub(crate) struct Covers(ImageStore<(ItemId, Orientation, i8, u32, u32)>);
 
 impl Default for Covers {
     fn default() -> Self {
@@ -32,40 +34,50 @@ impl Default for Covers {
     }
 }
 
-/// A square crop of the picture, turned by `degrees` on a transparent canvas, drawn at 2x.
-fn tilted(picture: &hyve_media::Picture, degrees: f32) -> Option<Arc<RenderImage>> {
-    let (side, canvas) = ((PHOTO * 2.0) as usize, (CANVAS * 2.0) as usize);
-    let (width, height) = (picture.width as usize, picture.height as usize);
-    let crop = width.min(height) as f32;
+/// The picture cropped to `width` by `height` with round corners, turned by `degrees`, drawn at 2x
+/// on a transparent canvas `PAD` larger on every side.
+fn tilted(picture: &hyve_media::Picture, degrees: f32, width: u32, height: u32) -> Option<Arc<RenderImage>> {
+    let (card_width, card_height) = (width as f32 * 2.0, height as f32 * 2.0);
+    let columns = ((width as f32 + PAD * 2.0) * 2.0) as usize;
+    let rows = ((height as f32 + PAD * 2.0) * 2.0) as usize;
+    let (source_width, source_height) = (picture.width as usize, picture.height as usize);
+    // Source pixels per canvas pixel, so the crop covers the card.
+    let step = (source_width as f32 / card_width).min(source_height as f32 / card_height);
+    let radius = card_width.min(card_height) * 0.09;
     let (sin, cos) = degrees.to_radians().sin_cos();
-    let mut rgba = vec![0u8; canvas * canvas * 4];
-    let half = side as f32 / 2.0;
-    for y in 0..canvas {
-        for x in 0..canvas {
-            let (dx, dy) = (x as f32 + 0.5 - canvas as f32 / 2.0, y as f32 + 0.5 - canvas as f32 / 2.0);
+    let mut rgba = vec![0u8; columns * rows * 4];
+    for y in 0..rows {
+        for x in 0..columns {
+            let (dx, dy) = (x as f32 + 0.5 - columns as f32 / 2.0, y as f32 + 0.5 - rows as f32 / 2.0);
             let (u, v) = (dx * cos + dy * sin, -dx * sin + dy * cos);
-            // One pixel of fade at the edge keeps the tilted border smooth.
-            let coverage = (half - u.abs()).clamp(0.0, 1.0) * (half - v.abs()).clamp(0.0, 1.0);
+            // Distance outside a rounded rectangle; one pixel of fade keeps the edge smooth.
+            let (qx, qy) = (u.abs() - card_width / 2.0 + radius, v.abs() - card_height / 2.0 + radius);
+            let outside = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - radius;
+            let coverage = (0.5 - outside).clamp(0.0, 1.0);
             if coverage <= 0.0 {
                 continue;
             }
-            let sample = |offset: f32, extent: usize| {
-                let position = (offset + half) / side as f32 * crop + (extent as f32 - crop) / 2.0;
-                (position as usize).min(extent - 1)
-            };
-            let from = (sample(v, height) * width + sample(u, width)) * 4;
-            let to = (y * canvas + x) * 4;
+            let sample =
+                |offset: f32, extent: usize| ((offset * step + extent as f32 / 2.0).max(0.0) as usize).min(extent - 1);
+            let from = (sample(v, source_height) * source_width + sample(u, source_width)) * 4;
+            let to = (y * columns + x) * 4;
             rgba[to..to + 3].copy_from_slice(&picture.rgba[from..from + 3]);
             rgba[to + 3] = (picture.rgba[from + 3] as f32 * coverage) as u8;
         }
     }
-    render_image(canvas as u32, canvas as u32, rgba)
+    render_image(columns as u32, rows as u32, rgba)
 }
 
 impl Hyve {
-    fn cover(&mut self, id: ItemId, tilt: i8, cx: &mut Context<Self>) -> Option<Arc<RenderImage>> {
+    pub(crate) fn cover(
+        &mut self,
+        id: ItemId,
+        tilt: i8,
+        (width, height): (u32, u32),
+        cx: &mut Context<Self>,
+    ) -> Option<Arc<RenderImage>> {
         let item = self.app.item(id)?;
-        let key = (id, item.orientation, tilt);
+        let key = (id, item.orientation, tilt, width, height);
         if let Some(image) = self.covers.0.get(&key) {
             return Some(image);
         }
@@ -76,7 +88,7 @@ impl Hyve {
                 let bytes = std::fs::read(path).ok()?;
                 let picture = hyve_media::Picture::decode_compact(&bytes).ok()?.fitted(320);
                 let picture = hyve_media::orient(&picture, orientation);
-                tilted(&picture, tilt as f32)
+                tilted(&picture, tilt as f32, width, height)
             });
             cx.spawn(async move |this, cx| {
                 let image = load.await;
@@ -100,32 +112,40 @@ impl Hyve {
             .into_iter()
             .filter_map(|tag| library.tag(tag).map(|tag| tag.name.clone()))
             .collect();
-        let covers = library.folder_covers(folder, 3);
-        let photos: Vec<AnyElement> = covers
+        let covers = library.covers(View::Folder(folder), 3);
+        let group = SharedString::from(format!("folder-card-{}", folder.0));
+        let mut photos: Vec<AnyElement> = covers
             .into_iter()
-            .enumerate()
-            .filter_map(|(index, id)| {
-                let image = self.cover(id, TILTS[index], cx)?;
+            .zip(PEEKS)
+            .filter_map(|(id, (left, top, width, tilt))| {
+                let image = self.cover(id, tilt, (width as u32, PEEK_HEIGHT as u32), cx)?;
                 Some(
-                    img(image)
+                    div()
                         .absolute()
-                        .left(px(14.0 + index as f32 * 40.0))
-                        .top(px(if index == 1 { 14.0 } else { 20.0 }))
-                        .w(px(CANVAS))
-                        .h(px(CANVAS))
+                        .left(px(left - PAD))
+                        .top(px(top - PAD))
+                        // The pictures rise out of the folder under the pointer.
+                        .group_hover(group.clone(), |style| style.top(px(top - PAD - 10.0)))
+                        .child(img(image).w(px(width + PAD * 2.0)).h(px(PEEK_HEIGHT + PAD * 2.0)))
                         .into_any_element(),
                 )
             })
             .collect();
+        // The middle picture is drawn last, on top of the two beside it.
+        if !photos.is_empty() {
+            photos.rotate_left(1);
+        }
+        let plural = if count == 1 { "" } else { "s" };
         let detail = if tags.is_empty() {
-            format!("{count} item{}", if count == 1 { "" } else { "s" })
+            format!("{count} item{plural}")
         } else {
-            format!("{count} item{} · {}", if count == 1 { "" } else { "s" }, tags.join(", "))
+            format!("{count} item{plural} · {}", tags.join(", "))
         };
-        let back = tokens.selected;
+        let paper = |part: gpui_kit::Div| part.absolute().bg(tokens.surface).border_1().border_color(tokens.border);
 
         div()
             .id(("card", folder.0 as u64))
+            .group(group)
             .relative()
             .w(px(CARD_WIDTH))
             .h(px(CARD_HEIGHT))
@@ -133,27 +153,27 @@ impl Hyve {
             .rounded(tokens.panel_radius)
             .aria_label(SharedString::from(name.clone()))
             .hover(|style| style.shadow_lg())
-            // The tab and the back of the folder.
-            .child(div().absolute().left_0().top_0().w(px(84.0)).h(px(20.0)).rounded_t(tokens.control_radius).bg(back))
-            .child(div().absolute().left_0().right_0().top(px(12.0)).bottom_0().rounded(tokens.panel_radius).bg(back))
+            // The tab, then the body, then a patch that hides the line between them.
+            .child(paper(div()).left_0().top_0().w(px(96.0)).h(px(24.0)).rounded_t(tokens.control_radius))
+            .child(paper(div()).left_0().right_0().top(px(12.0)).bottom_0().rounded(tokens.panel_radius))
+            .child(div().absolute().left(px(1.0)).top(px(11.0)).w(px(94.0)).h(px(3.0)).bg(tokens.surface))
             .children(photos)
-            // The front, see-through but solid enough to read.
+            // The front, slightly see-through so the pictures show behind it.
             .child(
-                div()
-                    .absolute()
+                paper(div())
                     .left_0()
                     .right_0()
                     .bottom_0()
-                    .h(px(74.0))
+                    .h(px(94.0))
                     .flex()
                     .flex_col()
-                    .justify_center()
-                    .px(px(14.0))
+                    .justify_end()
+                    .gap(px(2.0))
+                    .px(px(16.0))
+                    .pb(px(14.0))
                     .rounded(tokens.panel_radius)
-                    .bg(tokens.popover.alpha_scaled(0.93))
-                    .border_1()
-                    .border_color(tokens.border)
-                    .child(div().truncate().text_size(px(hyve_ui::size::TEXT)).child(name))
+                    .bg(tokens.surface.alpha_scaled(0.86))
+                    .child(div().truncate().text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).child(name))
                     .child(
                         div()
                             .truncate()
@@ -181,6 +201,40 @@ impl Hyve {
                 cx.stop_propagation();
                 this.import_paths(paths.paths().to_vec(), Destination::folder(folder), window, cx);
             }))
+            .test_support()
+            .into_any_element()
+    }
+
+    pub(crate) fn render_tag_page(&mut self, metrics: &Metrics, cx: &mut Context<Self>) -> AnyElement {
+        let tags: Vec<(TagId, String)> = self.app.library().tags.iter().map(|tag| (tag.id, tag.name.clone())).collect();
+        let chips: Vec<AnyElement> = tags
+            .into_iter()
+            .map(|(tag, name)| {
+                let count = self.sidebar.stats.tag_count(tag);
+                widgets::chip(("tag-card", tag.0 as u64), format!("{name}  {count}"), cx)
+                    .h(px(hyve_ui::size::CONTROL))
+                    .on_click(cx.listener(move |this, _, _, cx| this.go(Page::Items(View::Tag(tag)), cx)))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            let entries = this.tag_menu(tag);
+                            this.open_menu(event.position, entries, cx);
+                        }),
+                    )
+                    .test_support()
+                    .into_any_element()
+            })
+            .collect();
+        let new_tag = widgets::button("new-tag-card", "New tag", false, cx)
+            .on_click(cx.listener(|this, _, window, cx| this.ask_new_tag(window, cx)))
+            .test_support();
+        div()
+            .id("tag-page")
+            .w(px(metrics.gallery.width))
+            .h(px(metrics.gallery.height))
+            .overflow_y_scroll()
+            .child(div().flex().flex_wrap().gap(px(8.0)).p(px(16.0)).children(chips).child(new_tag))
             .test_support()
             .into_any_element()
     }

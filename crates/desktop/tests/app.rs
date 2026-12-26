@@ -73,10 +73,10 @@ fn dragging_a_sidebar_edge_resizes_it_within_limits(cx: &mut TestAppContext) {
         });
     };
     let handle = screen.act(cx, |window, _| f32::from(window.find("resize-left").bounds().center().x));
-    drag_edge(cx, handle + 60.0);
-    assert_eq!(width(cx), start + 60.0);
+    drag_edge(cx, handle + 20.0);
+    assert_eq!(width(cx), start + 20.0);
     drag_edge(cx, 1300.0);
-    assert!(width(cx) < 700.0);
+    assert_eq!(width(cx), hyve_core::settings::LEFT_SIDEBAR_MAXIMUM);
 }
 
 #[gpui_kit::test]
