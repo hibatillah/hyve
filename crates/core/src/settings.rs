@@ -86,6 +86,8 @@ impl Default for ItemInfo {
     }
 }
 
+pub const INTERFACE_SIZES: [(&str, u16); 5] = [("90%", 90), ("100%", 100), ("110%", 110), ("125%", 125), ("150%", 150)];
+
 pub const LEFT_SIDEBAR_DEFAULT: f32 = 260.0;
 pub const LEFT_SIDEBAR_MINIMUM: f32 = 260.0;
 pub const LEFT_SIDEBAR_MAXIMUM: f32 = 288.0;
@@ -114,6 +116,8 @@ pub struct Settings {
     pub theme: ThemeChoice,
     pub accent: Accent,
     pub corners: Corners,
+    /// How large the whole interface is drawn, in percent.
+    pub interface_size: u16,
     pub translucent: bool,
     pub animation: bool,
 
@@ -149,6 +153,7 @@ impl Default for Settings {
             theme: ThemeChoice::default(),
             accent: Accent::default(),
             corners: Corners::default(),
+            interface_size: 100,
             translucent: true,
             animation: true,
             view_mode: ViewMode::default(),

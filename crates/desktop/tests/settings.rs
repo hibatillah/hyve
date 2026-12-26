@@ -42,3 +42,18 @@ fn a_taken_shortcut_is_refused_and_names_the_other_action(cx: &mut TestAppContex
     let overrides = screen.read(cx, |hyve| hyve.app().settings().shortcuts.clone());
     assert_eq!(Command::Rename.key(&overrides), Some("f2"));
 }
+
+#[gpui_kit::test]
+fn searching_settings_finds_a_row_of_another_page(cx: &mut TestAppContext) {
+    let screen = Screen::new(cx, 1);
+    screen.press(cx, "ctrl-,");
+    screen.act(cx, |window, cx| window.click("settings-search", cx));
+    screen.press(cx, "c l o s e space b u t t o n");
+    screen.act(cx, |window, cx| window.click(("close-button", 1u64), cx));
+    assert!(screen.read(cx, |hyve| hyve.app().settings().close_to_tray));
+
+    // Choosing a page ends the search.
+    screen.act(cx, |window, cx| window.click(("settings-page", 1u64), cx));
+    screen.act(cx, |window, cx| window.click(("interface-size", 3u64), cx));
+    assert_eq!(screen.read(cx, |hyve| hyve.app().settings().interface_size), 125);
+}

@@ -80,3 +80,4 @@ Phase 0, release build without the driver, 5,000 items, 1920×1080 panel running
 | Own `Slider` element | GPUI Kit's slider | One look for size, spacing, video position and volume. | `crates/ui/src/slider.rs` |
 | Floating bars are solid, with a border and shadow | Glass look in a separate window per bar | GPUI cannot blur behind an element; a window per bar would lag behind resizing and take focus | `shell/toolbar.rs` `floating_bar` |
 | Items have a rating, 0 to 5 | Leave ratings out | The review asks for a Rating filter, column and sidebar row | schema migration 2 |
+| Interface size changes the window's scale, by sending it the DPI change message | Multiplying every size in the code | All sizes, icons and popups follow with no change to them; GPUI has no zoom setting | `crates/platform/src/zoom.rs` |

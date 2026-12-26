@@ -1,16 +1,14 @@
 //! Double click, start with Windows, and what the close button does.
 
-use gpui_kit::{
-    AnyElement, Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, base::TestSupportExt, div, px,
-};
+use gpui_kit::{Context, ParentElement, StatefulInteractiveElement, Styled, base::TestSupportExt, div, px};
 use hyve_core::settings::DoubleClick;
 use hyve_ui::{Tokens, widgets};
 
-use super::field;
+use super::{Row, Section};
 use crate::Hyve;
 
 impl Hyve {
-    pub(super) fn general_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn general_page(&mut self, cx: &mut Context<Self>) -> Vec<Section> {
         let tokens = Tokens::get(cx);
         let settings = self.app.settings().clone();
         let double_click = self.choices(
@@ -42,14 +40,24 @@ impl Hyve {
             .test_support();
         let pairing = div().flex().gap(px(8.0)).child(copy).child(renew);
         let status = self.api_status();
-        div()
-            .flex()
-            .flex_col()
-            .child(field("Double click opens", "Enter does the same.", double_click, &tokens))
-            .child(field("Open at login", "Starts in the background when you sign in to Windows.", login, &tokens))
-            .child(field("Close button", "In the tray, the browser extension can still save to Hyve.", close, &tokens))
-            .child(field("Browser extension", "Paste the code into the extension's options.", pairing, &tokens))
-            .child(div().py(px(6.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(status))
-            .into_any_element()
+        let status = div().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(status);
+        vec![
+            Section::new("Opening", vec![Row::new("Double click opens", double_click).detail("Enter does the same.")]),
+            Section::new(
+                "Windows",
+                vec![
+                    Row::new("Open at login", login).detail("Starts in the background when you sign in to Windows."),
+                    Row::new("Close button", close)
+                        .detail("In the tray, the browser extension can still save to Hyve."),
+                ],
+            ),
+            Section::new(
+                "Browser extension",
+                vec![
+                    Row::new("Pairing code", pairing).detail("Paste the code into the extension's options."),
+                    Row::content(status),
+                ],
+            ),
+        ]
     }
 }

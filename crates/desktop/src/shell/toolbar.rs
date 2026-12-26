@@ -200,7 +200,7 @@ impl Hyve {
     }
 
     /// Grid, Masonry, and List as small drawings of themselves.
-    fn view_picture(&self, mode: ViewMode, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn view_picture(&self, mode: ViewMode, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let (id, label, command) = match mode {
             ViewMode::Grid => ("mode-grid", "Grid", Command::ViewGrid),
             ViewMode::Masonry => ("mode-masonry", "Masonry", Command::ViewMasonry),

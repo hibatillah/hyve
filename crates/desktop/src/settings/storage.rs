@@ -1,7 +1,7 @@
 //! R2 connection, how much is stored, the cache limit, and database backups.
 
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window,
+    AppContext, Context, Entity, ParentElement, StatefulInteractiveElement, Styled, Window,
     base::TestSupportExt,
     component::input::{Input, InputState},
     div,
@@ -11,7 +11,7 @@ use gpui_kit::{
 use hyve_app::{App, R2Config, Usage};
 use hyve_ui::{Tokens, format, widgets};
 
-use super::field;
+use super::{Row, Section};
 use crate::Hyve;
 
 const LABELS: [&str; 6] = ["Endpoint", "Region", "Bucket", "Access key ID", "Secret access key", "Folder in bucket"];
@@ -93,12 +93,12 @@ impl Hyve {
         }
     }
 
-    pub(super) fn storage_page(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn storage_page(&mut self, cx: &mut Context<Self>) -> Vec<Section> {
         let tokens = Tokens::get(cx);
         let status = self.app.sync_status();
         let limit = self.app.settings().cache_limit_megabytes;
         let last_backup = self.app.last_backup_at().map(format::date).unwrap_or_else(|| "Never".into());
-        let Some(panel) = &self.settings_panel else { return div().into_any_element() };
+        let Some(panel) = &self.settings_panel else { return Vec::new() };
         let state = &panel.storage;
         let (busy, message, usage) = (state.busy, state.message.clone(), state.usage);
         let inputs = state.inputs.clone();
@@ -162,35 +162,27 @@ impl Hyve {
             }))
             .test_support();
 
-        div()
-            .flex()
-            .flex_col()
-            .child(div().pb(px(8.0)).child("Cloudflare R2"))
-            .child(
-                div().pb(px(8.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(state_line),
-            )
-            .child(form)
-            .child(buttons)
-            .when_some(message, |page, message| {
-                page.child(div().pb(px(8.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).child(message))
-            })
-            .when_some(usage, |page, usage| {
-                page.child(field(
-                    "On this computer",
-                    "Copies kept here. Files waiting for upload are never removed.",
-                    div().flex_none().child(format!(
-                        "{} files, {}, {} waiting",
-                        usage.files,
-                        format::size(usage.bytes),
-                        usage.pending_uploads
-                    )),
-                    &tokens,
-                ))
-            })
-            .child(field("Cache limit", "Applies to files already stored in R2.", limits, &tokens))
-            .child(field("Database backup", "Made daily and uploaded when R2 is connected.", backup, &tokens).child(
-                div().flex_none().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(last_backup),
-            ))
-            .into_any_element()
+        let small = |text: String| div().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(text);
+        let mut connection = vec![Row::content(small(state_line)), Row::content(div().child(form).child(buttons))];
+        connection.extend(message.map(|message| Row::content(small(message))));
+        let mut copies = Vec::new();
+        if let Some(usage) = usage {
+            let amount =
+                format!("{} files, {}, {} waiting", usage.files, format::size(usage.bytes), usage.pending_uploads);
+            copies.push(
+                Row::new("On this computer", div().flex_none().child(amount))
+                    .detail("Copies kept here. Files waiting for upload are never removed."),
+            );
+        }
+        copies.push(Row::new("Cache limit", limits).detail("Applies to files already stored in the cloud."));
+        let backup = div().flex().flex_none().items_center().gap(px(10.0)).child(small(last_backup)).child(backup);
+        vec![
+            Section::new("Cloudflare R2", connection),
+            Section::new("This computer", copies),
+            Section::new(
+                "Backup",
+                vec![Row::new("Database backup", backup).detail("Made daily and uploaded when connected.")],
+            ),
+        ]
     }
 }

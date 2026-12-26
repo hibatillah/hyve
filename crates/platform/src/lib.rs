@@ -14,6 +14,7 @@ pub mod popup;
 pub mod shell;
 #[cfg(windows)]
 pub mod system;
+pub mod zoom;
 
 pub use paths::Paths;
 

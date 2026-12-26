@@ -137,6 +137,8 @@ pub struct Hyve {
     pub(crate) inspector: Inspector,
     pub(crate) search: Entity<gpui_kit::component::input::InputState>,
     pub(crate) filter_bar: bool,
+    /// The scale asked of the window and not yet seen.
+    pub(crate) scale_requested: Option<f32>,
     pub(crate) range_names: RangeNames,
     pub(crate) color_picker: Entity<ColorPickerState>,
     /// The color filter the picker set, so a new pick replaces it.
@@ -210,6 +212,7 @@ impl Hyve {
             inspector,
             search,
             filter_bar: false,
+            scale_requested: None,
             range_names: RangeNames::default(),
             color_picker,
             picked_color: None,
@@ -397,6 +400,7 @@ impl Hyve {
 impl Render for Hyve {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_glass(window, cx);
+        self.keep_interface_size(window);
         // Keys go to the focused element, so something must always hold focus.
         if window.focused(cx).is_none() {
             window.focus(&self.focus, cx);
@@ -484,7 +488,7 @@ impl Render for Hyve {
                 ))
             })
             .children(self.render_preview(&metrics, window, cx))
-            .children(self.render_settings(&metrics, window, cx))
+            .children(self.render_settings(&metrics, cx))
             .children(self.render_dialog(window, cx))
             .children(self.render_toast(&metrics, cx))
             // A press in this window closes the popup window, which cannot see it.

@@ -42,6 +42,8 @@ struct GlassView {
     popup: Popup,
     owner: isize,
     placed: Option<gpui_kit::Size<Pixels>>,
+    /// The interface size of the main window.
+    zoom: f32,
     _observed: Subscription,
 }
 
@@ -60,12 +62,22 @@ impl GlassView {
             (f32::from(anchor.x), f32::from(anchor.y)),
             (f32::from(content.width), f32::from(content.height)),
             rounded,
+            self.zoom,
         );
     }
 }
 
 impl Render for GlassView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Not before the popup has its scale: its content would be measured at the wrong size.
+        if let Some(id) = window_id(window) {
+            let wanted = hyve_platform::zoom::system_scale(id) * self.zoom;
+            if (window.scale_factor() - wanted).abs() > 0.01 {
+                hyve_platform::zoom::apply(id, wanted);
+                self.placed = None;
+                return div().into_any_element();
+            }
+        }
         let tokens = Tokens::get(cx);
         let kind = self.popup;
         let content = self.hyve.update(cx, |hyve, cx| match kind {
@@ -93,6 +105,7 @@ impl Render for GlassView {
                     })
                     .children(content.ok().flatten()),
             )
+            .into_any_element()
     }
 }
 
@@ -186,6 +199,7 @@ fn open(hyve: Entity<Hyve>, wanted: Option<Popup>, owner: Option<isize>, cx: &mu
                 popup,
                 owner,
                 placed: None,
+                zoom: f32::from(hyve.read(cx).app.settings().interface_size) / 100.0,
                 _observed: cx.observe(&hyve, |_, _, cx| cx.notify()),
             })
         }

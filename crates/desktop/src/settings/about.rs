@@ -1,13 +1,12 @@
 //! Version, updates, and licenses.
 
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    base::TestSupportExt, div, prelude::FluentBuilder, px,
+    AppContext as _, Context, ParentElement, StatefulInteractiveElement, Styled, base::TestSupportExt, div, px,
 };
 use hyve_app::{LATEST_RELEASE, Update, check_for_update};
 use hyve_ui::{Tokens, widgets};
 
-use super::field;
+use super::{Row, Section};
 use crate::Hyve;
 
 const RELEASES: &str = "https://github.com/hibatillah/hyve/releases";
@@ -35,7 +34,7 @@ impl Hyve {
         }
     }
 
-    pub(super) fn about_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn about_page(&mut self, cx: &mut Context<Self>) -> Vec<Section> {
         let tokens = Tokens::get(cx);
         let answer = self.settings_panel.as_ref().and_then(|panel| panel.update.clone());
         let check = widgets::button("check-updates", "Check for updates", false, cx)
@@ -55,24 +54,17 @@ impl Hyve {
                 }
             }))
             .test_support();
-        div()
-            .flex()
-            .flex_col()
-            .child(field("Version", "", div().flex_none().child(env!("CARGO_PKG_VERSION")), &tokens))
-            .child(field("Updates", "", div().flex().gap(px(8.0)).child(check).child(releases), &tokens))
-            .when_some(answer, |page, answer| {
-                page.child(
-                    div().py(px(6.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(answer),
-                )
-            })
-            .child(field("Logs", "For reporting a problem.", logs, &tokens))
-            .child(
-                div()
-                    .pt(px(12.0))
-                    .text_size(px(hyve_ui::size::TEXT_SMALL))
-                    .text_color(tokens.muted)
-                    .child("© Hibatillah Hasanin. Built with GPUI and GPUI Kit (Apache-2.0), Lucide icons (ISC)."),
-            )
-            .into_any_element()
+        let small = |text: String| div().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(text);
+        let mut updates = vec![
+            Row::new("Version", div().flex_none().child(env!("CARGO_PKG_VERSION"))),
+            Row::new("Updates", div().flex().gap(px(8.0)).child(check).child(releases)),
+        ];
+        updates.extend(answer.map(|answer| Row::content(small(answer))));
+        let credits = "© Hibatillah Hasanin. Built with GPUI and GPUI Kit (Apache-2.0), Lucide icons (ISC).";
+        vec![
+            Section::new("Hyve", updates),
+            Section::new("Help", vec![Row::new("Logs", logs).detail("For reporting a problem.")]),
+            Section::new("Credits", vec![Row::content(small(credits.to_string())).keywords("license")]),
+        ]
     }
 }

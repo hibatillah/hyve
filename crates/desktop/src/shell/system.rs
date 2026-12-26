@@ -27,6 +27,18 @@ impl Hyve {
         cx.notify();
     }
 
+    /// Draws the window at the chosen interface size; also after it moves to a monitor with other scaling.
+    pub(crate) fn keep_interface_size(&mut self, window: &Window) {
+        let Some(id) = window_id(window) else { return };
+        let wanted = hyve_platform::zoom::system_scale(id) * f32::from(self.app.settings().interface_size) / 100.0;
+        if (window.scale_factor() - wanted).abs() <= 0.01 {
+            self.scale_requested = None;
+        } else if self.scale_requested != Some(wanted) {
+            self.scale_requested = Some(wanted);
+            hyve_platform::zoom::apply(id, wanted);
+        }
+    }
+
     /// Ctrl+W and the close button: stay in the tray or quit, as chosen in Settings.
     pub(crate) fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.should_close(window, cx) {

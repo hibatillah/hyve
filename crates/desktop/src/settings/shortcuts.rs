@@ -1,38 +1,23 @@
-//! The shortcut list: search, change a key, and reset. A clash names the other action.
+//! The shortcut list: change a key and reset. A clash names the other action.
 
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, Window,
-    base::TestSupportExt,
-    component::input::{Input, InputEvent, InputState},
-    div,
-    prelude::FluentBuilder,
-    px,
+    Context, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, Window, base::TestSupportExt, div,
+    prelude::FluentBuilder, px,
 };
 use hyve_core::shortcuts::{Command, conflict, display, normalize};
 use hyve_ui::{Tokens, widgets};
 
+use super::{Row, Section};
 use crate::Hyve;
 
+#[derive(Default)]
 pub(crate) struct ShortcutsState {
-    search: Entity<InputState>,
     /// Waiting for the new key of this command.
     recording: Option<Command>,
     message: Option<String>,
-    _subscription: Subscription,
 }
 
 impl ShortcutsState {
-    pub fn new(window: &mut Window, cx: &mut Context<Hyve>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search shortcuts"));
-        let subscription = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
-            }
-        });
-        Self { search, recording: None, message: None, _subscription: subscription }
-    }
-
     pub fn stop(&mut self) {
         self.recording = None;
         self.message = None;
@@ -86,42 +71,24 @@ impl Hyve {
         self.settings_panel.as_ref()?.shortcuts.message.as_deref()
     }
 
-    pub(super) fn shortcuts_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn shortcuts_page(&mut self, cx: &mut Context<Self>) -> Vec<Section> {
         let tokens = Tokens::get(cx);
-        let Some(panel) = &self.settings_panel else { return div().into_any_element() };
-        let state = &panel.shortcuts;
-        let search = state.search.clone();
-        let recording = state.recording;
-        let message = state.message.clone();
-        let wanted = search.read(cx).value().trim().to_lowercase();
+        let Some(panel) = &self.settings_panel else { return Vec::new() };
+        let recording = panel.shortcuts.recording;
+        let message = panel.shortcuts.message.clone();
         let overrides = self.app.settings().shortcuts.clone();
 
-        let mut section = "";
-        let mut rows = Vec::new();
+        let mut groups: Vec<(&'static str, Vec<Row>)> = Vec::new();
         for (index, command) in Command::ALL.iter().copied().enumerate() {
             let key = command.key(&overrides).map(display).unwrap_or_else(|| "None".into());
-            let matches = wanted.is_empty()
-                || command.label().to_lowercase().contains(&wanted)
-                || command.section().to_lowercase().contains(&wanted)
-                || key.to_lowercase().contains(&wanted);
-            if !matches {
-                continue;
-            }
-            if command.section() != section {
-                section = command.section();
-                rows.push(widgets::heading(section, cx).mt(px(8.0)).into_any_element());
-            }
             let changed = overrides.contains_key(command.id());
             let waiting = recording == Some(command);
-            rows.push(
+            let control =
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .gap(px(8.0))
-                    .h(px(30.0))
-                    .px(px(8.0))
-                    .child(div().flex_1().min_w_0().truncate().child(command.label()))
                     .when(changed, |row| {
                         row.child(
                             div()
@@ -150,7 +117,7 @@ impl Hyve {
                             .border_color(if waiting { tokens.accent } else { tokens.border })
                             .hover(|style| style.bg(tokens.hover))
                             .aria_label(format!("Change {}", command.label()))
-                            .child(if waiting { "Press keys…".to_string() } else { key })
+                            .child(if waiting { "Press keys…".to_string() } else { key.clone() })
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 window.focus(&this.focus, cx);
                                 if let Some(panel) = &mut this.settings_panel {
@@ -160,28 +127,26 @@ impl Hyve {
                                 }
                             }))
                             .test_support(),
-                    )
-                    .into_any_element(),
-            );
+                    );
+            let row = Row::new(command.label(), control).keywords(key);
+            match groups.iter_mut().find(|(section, _)| *section == command.section()) {
+                Some((_, rows)) => rows.push(row),
+                None => groups.push((command.section(), vec![row])),
+            }
         }
-        div()
-            .flex()
-            .flex_col()
-            .child(
-                div().flex().gap(px(8.0)).child(div().flex_1().child(Input::new(&search))).child(
-                    widgets::button("reset-shortcuts", "Reset all", false, cx)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.save(cx, |settings| settings.shortcuts.clear());
-                            if let Some(panel) = &mut this.settings_panel {
-                                panel.shortcuts.stop();
-                            }
-                            cx.notify();
-                        }))
-                        .test_support(),
-                ),
-            )
-            .when_some(message, |page, message| page.child(div().py(px(6.0)).text_color(tokens.danger).child(message)))
-            .children(rows)
-            .into_any_element()
+        let reset_all = widgets::button("reset-shortcuts", "Reset all", false, cx)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.save(cx, |settings| settings.shortcuts.clear());
+                if let Some(panel) = &mut this.settings_panel {
+                    panel.shortcuts.stop();
+                }
+                cx.notify();
+            }))
+            .test_support();
+        let mut top = vec![Row::new("Click a key to change it", reset_all)];
+        top.extend(message.map(|message| Row::content(div().text_color(tokens.danger).child(message))));
+        std::iter::once(Section::new("", top))
+            .chain(groups.into_iter().map(|(title, rows)| Section::new(title, rows)))
+            .collect()
     }
 }

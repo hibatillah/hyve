@@ -45,13 +45,13 @@ Source: https://claude.ai/artifact/H1FrQvx38rVLnB6y3B9Km8. Status: todo, done, n
 | 39 | Plain text and chips in one card; inputs on click | Done | Name is plain text; tags, folders, note and link share one card and become inputs on click. |
 | 40 | Name focus outline does not cover the next line | Done | The line under the name stays clear of the focus outline. |
 | 41 | Nothing selected: SOOTY-like library summary | Done | Three newest pictures fanned, then items, videos, disk usage, folders, tags and the library location (click opens it). |
-| 42 | Settings window larger, sidebar-size items, search | todo | |
-| 43 | Settings pages in section cards with divided rows | todo | |
-| 44 | Settings dark: black content, neutral-900 sidebar | todo | |
-| 45 | Appearance: theme pictures, accent ring, corner drawings, interface size | todo | |
-| 46 | Browsing: picture view picker and live preview | todo | |
-| 47 | Shortcuts grouped | todo | |
-| 48 | About in sections | todo | |
+| 42 | Settings window larger, sidebar-size items, search | Done | Up to 880×660, menu rows as in the main sidebar, with icons. Search shows matching rows from every page. |
+| 43 | Settings pages in section cards with divided rows | Done | Every page is titled cards with divided rows. |
+| 44 | Settings dark: black content, neutral-900 sidebar | Done | Black content, neutral-900 sidebar and cards. |
+| 45 | Appearance: theme pictures, accent ring, corner drawings, interface size | Done | Theme as window pictures, accent with a ring, corner drawings, interface size 90–150%. No background choice. |
+| 46 | Browsing: picture view picker and live preview | Done | The toolbar's picture picker and a preview at the top that follows every choice. |
+| 47 | Shortcuts grouped | Done | One card per group. The settings search replaces the page's own. |
+| 48 | About in sections | Done | Hyve, Help and Credits sections. |
 | 49 | Storage wording for any S3-compatible storage | todo | |
 | 50 | Status highlighted on the title row | todo | |
 | 51 | Connected/Disconnect buttons; "Synchronize"; clearer texts | todo | |

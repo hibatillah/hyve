@@ -32,7 +32,7 @@ fn inside(anchor: (i32, i32), size: (i32, i32), area: (i32, i32, i32, i32)) -> (
 }
 
 /// Shows `popup` at `anchor`, given with `size` in the logical pixels of `owner`'s client area.
-pub fn show(popup: isize, owner: isize, anchor: (f32, f32), size: (f32, f32), rounded: bool) {
+pub fn show(popup: isize, owner: isize, anchor: (f32, f32), size: (f32, f32), rounded: bool, zoom: f32) {
     let (popup, owner) = (handle(popup), handle(owner));
     unsafe {
         let style = GetWindowLongPtrW(popup, GWL_EXSTYLE) | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
@@ -46,7 +46,7 @@ pub fn show(popup: isize, owner: isize, anchor: (f32, f32), size: (f32, f32), ro
             (&raw const corners).cast(),
             size_of_val(&corners) as u32,
         );
-        let scale = GetDpiForWindow(owner) as f32 / 96.0;
+        let scale = GetDpiForWindow(owner) as f32 / 96.0 * zoom;
         let pixels = |value: f32| (value * scale).round() as i32;
         let mut point = POINT { x: pixels(anchor.0), y: pixels(anchor.1) };
         if !ClientToScreen(owner, &mut point).as_bool() {
