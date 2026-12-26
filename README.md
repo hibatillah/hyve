@@ -4,7 +4,7 @@ A Windows app for keeping the pictures and videos you want to find again. Built 
 
 - Grid, Masonry, and List, with folders, tags, search, and filters.
 - Preview for pictures, players for video.
-- Files can live in Cloudflare R2, with a local cache.
+- Files can live in any S3-compatible storage, such as Cloudflare R2, with a local cache.
 - Light and dark themes, floating sidebars, rebindable shortcuts.
 - A [browser extension](extension) for Edge and Chrome that saves images, videos, and X posts.
 

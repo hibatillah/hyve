@@ -37,6 +37,18 @@ impl fmt::Debug for R2Config {
 }
 
 impl R2Config {
+    /// Whether the two could write the same objects: one bucket, and one folder inside the other.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        let host = |config: &Self| {
+            let endpoint = config.endpoint.trim().trim_end_matches('/').to_lowercase();
+            let bucket = format!("/{}", config.bucket.trim().to_lowercase());
+            endpoint.strip_suffix(&bucket).unwrap_or(&endpoint).to_string()
+        };
+        host(self) == host(other)
+            && self.bucket.trim() == other.bucket.trim()
+            && (self.prefix.starts_with(&other.prefix) || other.prefix.starts_with(&self.prefix))
+    }
+
     pub fn is_complete(&self) -> bool {
         [&self.endpoint, &self.bucket, &self.access_key_id, &self.secret_access_key]
             .iter()
@@ -83,16 +95,16 @@ pub struct R2Store {
 impl R2Store {
     pub fn new(config: &R2Config) -> Result<Self> {
         if !config.is_complete() {
-            bail!("the R2 connection is incomplete");
+            bail!("the storage details are incomplete");
         }
-        let mut endpoint = Url::parse(config.endpoint.trim()).context("the R2 endpoint is not a URL")?;
+        let mut endpoint = Url::parse(config.endpoint.trim()).context("the endpoint is not a URL")?;
         // Some dashboards show the endpoint with the bucket already on the path.
         if endpoint.path().trim_matches('/') == config.bucket.trim() {
             endpoint.set_path("/");
         }
         let bucket =
             Bucket::new(endpoint, UrlStyle::Path, config.bucket.trim().to_string(), config.region.trim().to_string())
-                .map_err(|_| anyhow!("the R2 bucket name or endpoint is not valid"))?;
+                .map_err(|_| anyhow!("the bucket name or endpoint is not valid"))?;
         let agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(60)))
@@ -116,7 +128,7 @@ impl R2Store {
             self.bucket.head_object(Some(&self.credentials), &self.object("connection-check")).sign(REQUEST_LIFETIME);
         match self.agent.head(url.as_str()).call() {
             Ok(_) | Err(ureq::Error::StatusCode(404)) => Ok(()),
-            Err(error) => Err(failure("connect to R2", error)),
+            Err(error) => Err(failure("connect to the storage", error)),
         }
     }
 }

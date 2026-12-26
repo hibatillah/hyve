@@ -1,4 +1,4 @@
-//! Original files: a local folder, an S3-compatible remote such as R2, a size-limited cache,
+//! Original files: a local folder, any S3-compatible remote, a size-limited cache,
 //! and a queue of uploads that survives restarts.
 //!
 //! Without a remote the local folder is the only copy. With one, the local folder is a cache.
@@ -7,8 +7,12 @@ mod r2;
 
 use std::{
     fs,
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, RwLock},
+    sync::{
+        Arc, Mutex, RwLock,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::SystemTime,
 };
 
@@ -46,6 +50,17 @@ pub struct Storage {
     remote: RwLock<Option<Arc<dyn ObjectStore>>>,
     /// Held while the queue is processed, so two workers never upload the same file.
     queue: Mutex<()>,
+    /// While above zero, the cache is not trimmed.
+    holds: AtomicUsize,
+}
+
+/// Keeps every cached file until dropped.
+pub struct CacheHold<'a>(&'a AtomicUsize);
+
+impl Drop for CacheHold<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 const UPLOAD: &str = "upload";
@@ -57,7 +72,7 @@ impl Storage {
         let pending = root.join(".pending");
         fs::create_dir_all(&originals)?;
         fs::create_dir_all(&pending)?;
-        Ok(Self { originals, pending, remote: RwLock::new(None), queue: Mutex::new(()) })
+        Ok(Self { originals, pending, remote: RwLock::new(None), queue: Mutex::new(()), holds: AtomicUsize::new(0) })
     }
 
     pub fn set_remote(&self, remote: Option<Arc<dyn ObjectStore>>) {
@@ -162,7 +177,7 @@ impl Storage {
     /// Uploads a file outside the queue, for database backups.
     pub fn upload_now(&self, key: &str, source: &Path) -> Result<()> {
         check_key(key)?;
-        let Some(remote) = self.remote() else { bail!("R2 is not connected") };
+        let Some(remote) = self.remote() else { bail!("cloud storage is not connected") };
         remote.put(key, source)
     }
 
@@ -170,6 +185,9 @@ impl Storage {
     /// Only files the remote already holds are removed; without a remote nothing is.
     pub fn trim_cache(&self, limit_bytes: u64) -> Result<u64> {
         let Some(remote) = self.remote() else { return Ok(0) };
+        if self.holds.load(Ordering::SeqCst) > 0 {
+            return Ok(0);
+        }
         let queued: std::collections::HashSet<String> = self.queued(UPLOAD)?.into_iter().collect();
         let mut files = self.local_files()?;
         let mut total: u64 = files.iter().map(|file| file.length).sum();
@@ -187,6 +205,11 @@ impl Storage {
             freed += file.length;
         }
         Ok(freed)
+    }
+
+    pub fn hold_cache(&self) -> CacheHold<'_> {
+        self.holds.fetch_add(1, Ordering::SeqCst);
+        CacheHold(&self.holds)
     }
 
     pub fn usage(&self) -> Result<Usage> {
@@ -254,6 +277,58 @@ struct LocalFile {
     key: String,
     length: u64,
     used_at: SystemTime,
+}
+
+/// Puts `key` in `to` and reads it back, byte for byte. The source is `local`, or `from` when that file is not here.
+pub fn copy_verified(
+    from: &dyn ObjectStore,
+    to: &dyn ObjectStore,
+    key: &str,
+    local: &Path,
+    scratch: &Path,
+) -> Result<()> {
+    check_key(key)?;
+    fs::create_dir_all(scratch)?;
+    let (fetched, copy) = (scratch.join("source"), scratch.join("copy"));
+    let source = if local.exists() {
+        local
+    } else {
+        from.fetch(key, &fetched)?;
+        &fetched
+    };
+    // An earlier, interrupted move may have left the right bytes there already.
+    let matches = |copy: &Path| -> Result<bool> {
+        to.fetch(key, copy)?;
+        same_content(source, copy)
+    };
+    if !(to.exists(key)? && matches(&copy)?) {
+        to.put(key, source)?;
+        if !matches(&copy)? {
+            bail!("the copy of {key} does not match the original");
+        }
+    }
+    let _ = fs::remove_file(&fetched);
+    let _ = fs::remove_file(&copy);
+    Ok(())
+}
+
+fn same_content(first: &Path, second: &Path) -> Result<bool> {
+    if fs::metadata(first)?.len() != fs::metadata(second)?.len() {
+        return Ok(false);
+    }
+    let mut readers = [BufReader::new(fs::File::open(first)?), BufReader::new(fs::File::open(second)?)];
+    loop {
+        let [left, right] = &mut readers;
+        let (left, right) = (left.fill_buf()?, right.fill_buf()?);
+        let length = left.len().min(right.len());
+        if length == 0 {
+            return Ok(left.len() == right.len());
+        }
+        if left[..length] != right[..length] {
+            return Ok(false);
+        }
+        readers.iter_mut().for_each(|reader| reader.consume(length));
+    }
 }
 
 /// Keys are relative, forward-slash paths made by Hyve; anything else is refused.

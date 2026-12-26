@@ -39,7 +39,7 @@ enum Job {
 
 pub(crate) struct Sync {
     jobs: Sender<Job>,
-    status: Arc<Mutex<SyncStatus>>,
+    pub(crate) status: Arc<Mutex<SyncStatus>>,
     cache_limit_megabytes: Arc<AtomicU64>,
 }
 
@@ -92,7 +92,7 @@ impl Sync {
     }
 }
 
-fn set(status: &Mutex<SyncStatus>, change: impl FnOnce(&mut SyncStatus)) {
+pub(crate) fn set(status: &Mutex<SyncStatus>, change: impl FnOnce(&mut SyncStatus)) {
     change(&mut status.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
 }
 
@@ -119,7 +119,7 @@ impl App {
             }
             Ok(None) => {}
             Err(error) => {
-                log::warn!(target: "hyve", "R2 not connected: {error:#}");
+                log::warn!(target: "hyve", "cloud storage not connected: {error:#}");
                 set(&self.sync.status, |status| status.last_error = Some(format!("{error:#}")));
             }
         }
@@ -129,7 +129,7 @@ impl App {
         let Some(secret) = credentials::read(&credentials::target(credentials::R2, &self.paths.root))? else {
             return Ok(None);
         };
-        Ok(Some(serde_json::from_str(&secret).context("the stored R2 connection is damaged")?))
+        Ok(Some(serde_json::from_str(&secret).context("the stored storage connection is damaged")?))
     }
 
     /// Stores the keys in Credential Manager and uploads everything that is only local.

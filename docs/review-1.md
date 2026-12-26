@@ -52,10 +52,10 @@ Source: https://claude.ai/artifact/H1FrQvx38rVLnB6y3B9Km8. Status: todo, done, n
 | 46 | Browsing: picture view picker and live preview | Done | The toolbar's picture picker and a preview at the top that follows every choice. |
 | 47 | Shortcuts grouped | Done | One card per group. The settings search replaces the page's own. |
 | 48 | About in sections | Done | Hyve, Help and Credits sections. |
-| 49 | Storage wording for any S3-compatible storage | todo | |
-| 50 | Status highlighted on the title row | todo | |
-| 51 | Connected/Disconnect buttons; "Synchronize"; clearer texts | todo | |
-| 52 | Move storage: copy, verify, then switch; old files kept until asked | todo | |
-| 53 | Disconnect only stops syncing; offers download first | todo | |
+| 49 | Storage wording for any S3-compatible storage | Done | The page says Cloud storage and takes any S3-compatible service. |
+| 50 | Status highlighted on the title row | Done | A highlighted status pill on the title row. |
+| 51 | Connected/Disconnect buttons; "Synchronize"; clearer texts | Done | Connected is greyed with Disconnect beside it; Upload now is Synchronize; texts rewritten. |
+| 52 | Move storage: copy, verify, then switch; old files kept until asked | Done | Move: tests the connection, copies and reads every file back byte for byte, then switches. Old files stay until Delete old files (two clicks). Passed against a local S3 server and against the real storage under `desktop-test/`. The form itself was not driven end to end. |
+| 53 | Disconnect only stops syncing; offers download first | Done | Disconnect only stops syncing; files only in the storage are offered for download first. |
 
 Keep as is: System theme option, Space preview, Ctrl+scroll grid, zooming in, size and spacing options, context menu text.

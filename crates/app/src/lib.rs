@@ -1,4 +1,4 @@
-//! What Hyve does: open the library, add items, edit, organize, undo, and keep R2 in step.
+//! What Hyve does: open the library, add items, edit, organize, undo, and keep cloud storage in step.
 //! No GPUI, so all of it is tested without a window.
 
 mod actions;
@@ -7,6 +7,7 @@ mod history;
 mod import;
 mod remote;
 pub mod sample;
+mod transfer;
 mod updates;
 
 use std::{collections::HashSet, sync::Arc};
@@ -21,6 +22,7 @@ pub use files::THUMBNAIL_SIDE;
 pub use history::Change;
 pub use import::{Added, ImportDetails, Importer, PlannedFile, Prepared, plan_import};
 pub use remote::{SyncStatus, check_r2, read_r2_env_file};
+pub use transfer::{DeleteOld, Download, Move};
 pub use updates::{LATEST_RELEASE, Update, check_for_update};
 
 pub use hyve_storage::{R2Config, Source, Usage};
@@ -36,7 +38,7 @@ pub struct App {
 }
 
 impl App {
-    /// Opens the library in `paths`, creating it on first start, and connects R2 when keys are stored.
+    /// Opens the library in `paths`, creating it on first start, and connects cloud storage when keys are stored.
     pub fn open(paths: Paths) -> Result<Self> {
         paths.create_all()?;
         let database = Database::open(&paths.database()).context("the library database could not be opened")?;

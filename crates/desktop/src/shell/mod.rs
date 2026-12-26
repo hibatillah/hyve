@@ -139,6 +139,7 @@ pub struct Hyve {
     pub(crate) filter_bar: bool,
     /// The scale asked of the window and not yet seen.
     pub(crate) scale_requested: Option<f32>,
+    pub(crate) transfer: Option<crate::settings::Transfer>,
     pub(crate) range_names: RangeNames,
     pub(crate) color_picker: Entity<ColorPickerState>,
     /// The color filter the picker set, so a new pick replaces it.
@@ -213,6 +214,7 @@ impl Hyve {
             search,
             filter_bar: false,
             scale_requested: None,
+            transfer: None,
             range_names: RangeNames::default(),
             color_picker,
             picked_color: None,

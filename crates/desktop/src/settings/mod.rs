@@ -21,7 +21,7 @@ use hyve_ui::{Tokens, icon, widgets};
 use crate::{Hyve, shell::Metrics};
 
 pub(crate) use shortcuts::ShortcutsState;
-pub(crate) use storage::StorageState;
+pub(crate) use storage::{StorageState, Transfer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
