@@ -211,7 +211,7 @@ impl Database {
             "UPDATE item SET name = ?2, note = ?3, link = ?4, kind = ?5, width = ?6, height = ?7, file_size = ?8,
              duration_millis = ?9, quarter_turns = ?10, flip_horizontal = ?11, flip_vertical = ?12,
              content_hash = ?13, date_taken = ?14, added_at = ?15, modified_at = ?16, opened_at = ?17,
-             deleted_at = ?18 WHERE id = ?1",
+             deleted_at = ?18, rating = ?19 WHERE id = ?1",
             params![
                 id.0,
                 item.name,
@@ -231,6 +231,7 @@ impl Database {
                 item.modified_at,
                 item.opened_at,
                 item.deleted_at,
+                item.rating,
             ],
         )?;
         for table in ["item_folder", "item_tag", "item_color", "source_post"] {
@@ -376,6 +377,7 @@ fn read_item(row: &Row) -> rusqlite::Result<Item> {
         added_at: row.get("added_at")?,
         modified_at: row.get("modified_at")?,
         opened_at: row.get("opened_at")?,
+        rating: row.get("rating")?,
         deleted_at: row.get("deleted_at")?,
         folder_ids: Vec::new(),
         tag_ids: Vec::new(),

@@ -58,6 +58,7 @@ Single-letter keys work only while you are not typing.
 | Preview | `Space` |
 | Open | `Enter` |
 | Open in default app | `Ctrl+Enter` |
+| Show in Explorer | `Ctrl+Shift+R` |
 | Rename | `F2` |
 | Add tag | `T` |
 | Add to folder | `F` |

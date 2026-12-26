@@ -1,7 +1,7 @@
-//! The row above the gallery, and the View popover with its sliders.
+//! The two bars floating over the gallery, and the View popover.
 
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, anchored, base::TestSupportExt,
     component::input::Input, deferred, div, prelude::FluentBuilder, px,
 };
@@ -16,10 +16,27 @@ use crate::{
     Hyve,
     gallery::drag::DraggedItems,
     search::browse::Page,
-    shell::menu::{Choice, Entry},
     shell::window_buttons,
-    shell::{Metrics, TOOLBAR_HEIGHT},
+    shell::{GAP, Metrics, TOOLBAR_HEIGHT},
 };
+
+const VIEW_WIDTH: f32 = 340.0;
+
+/// A rounded bar that floats over the gallery. Solid: GPUI cannot blur behind an element.
+pub(crate) fn floating_bar(tokens: &Tokens) -> Div {
+    div()
+        .h(px(TOOLBAR_HEIGHT))
+        .flex()
+        .items_center()
+        .gap(px(2.0))
+        .px(px(6.0))
+        .rounded(tokens.panel_radius)
+        .bg(tokens.sidebar)
+        .border_1()
+        .border_color(tokens.border)
+        .shadow_md()
+        .occlude()
+}
 
 pub(crate) struct ViewMenu {
     pub(super) position: Point<Pixels>,
@@ -75,18 +92,12 @@ impl Hyve {
         let left_hidden = !settings.left_sidebar_visible || metrics.left == 0.0;
         let right_hidden = metrics.right == 0.0;
         let can_add = self.browse.destination().is_ok();
-        // Narrow windows lose the search box last.
-        let search_width = (metrics.content.width - 420.0).clamp(120.0, 260.0);
+        // Narrow windows lose the search box's width first.
+        let search_width = (metrics.content.width - 520.0).clamp(140.0, 240.0);
+        let filters = if metrics.filters_inline { self.filter_buttons(cx) } else { Vec::new() };
 
-        div()
-            .id("toolbar")
-            .w(px(metrics.content.width))
-            .h(px(TOOLBAR_HEIGHT))
-            .flex()
-            .items_center()
-            .gap(px(4.0))
-            .pl(px(12.0))
-            .pr(px(if right_hidden { window_buttons::WIDTH + 12.0 } else { 12.0 }))
+        let left = floating_bar(&tokens)
+            .min_w_0()
             .when(left_hidden, |bar| {
                 bar.child(self.tool("show-left", "panel-left", "Show left sidebar", Command::LeftSidebar, false, cx))
                     .child(self.tool("open-settings", "settings", "Settings", Command::OpenSettings, false, cx))
@@ -94,24 +105,12 @@ impl Hyve {
                         bar.child(self.tool("add-button", "plus", "Add files", Command::AddFiles, false, cx))
                     })
             })
-            .child(
-                widgets::icon_button("back", "chevron-left", "Back", false, cx)
-                    .when(!self.browse.can_go_back(), |button| button.opacity(0.35))
-                    .on_click(cx.listener(|this, _, window, cx| this.run(Command::Back, window, cx)))
-                    .test_support(),
-            )
-            .child(
-                widgets::icon_button("forward", "chevron-right", "Forward", false, cx)
-                    .when(!self.browse.can_go_forward(), |button| button.opacity(0.35))
-                    .on_click(cx.listener(|this, _, window, cx| this.run(Command::Forward, window, cx)))
-                    .test_support(),
-            )
-            .child(div().flex_none().max_w(px(220.0)).truncate().text_size(px(hyve_ui::size::TEXT)).child(self.title()))
+            .child(div().min_w_0().max_w(px(200.0)).truncate().px(px(8.0)).child(self.title()))
             .when_some(count, |bar, count| {
                 bar.child(
                     div()
                         .flex_none()
-                        .ml(px(6.0))
+                        .mr(px(8.0))
                         .text_color(tokens.muted)
                         .text_size(px(hyve_ui::size::TEXT_SMALL))
                         .child(if selected > 1 {
@@ -123,13 +122,11 @@ impl Hyve {
                         }),
                 )
             })
-            // Empty space moves the window.
-            .child(div().flex_1().h_full().min_w(px(16.0)).window_control_area(WindowControlArea::Drag))
             .child(
                 div()
                     .id("search-box")
                     .w(px(search_width))
-                    .h(px(30.0))
+                    .h(px(hyve_ui::size::CONTROL))
                     .flex_none()
                     .drag_over::<gpui_kit::ExternalPaths>(move |style, _, _, _| {
                         style.border_2().border_color(tokens.accent)
@@ -152,30 +149,29 @@ impl Hyve {
                         Input::new(&self.search).prefix(icon("search", 14.0).text_color(tokens.muted)).cleanable(true),
                     )
                     .test_support(),
-            )
+            );
+        let right = floating_bar(&tokens)
+            .flex_none()
+            .children(filters)
             .child(self.tool("filter-button", "list-filter", "Filters", Command::OpenFilters, self.filter_bar, cx))
-            .child(self.tool("view-button", "layout-grid", "View", Command::ViewMenu, self.view_menu.is_some(), cx))
-            .child(
-                widgets::icon_button("sort-button", "arrow-up-down", "Sort", false, cx)
-                    .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
-                        this.open_checklist(event.position(), Self::sort_entries, cx)
-                    }))
-                    .test_support(),
-            )
+            .child(self.tool("view-button", "layout-grid", "View", Command::ViewMenu, self.view_menu.is_some(), cx));
+
+        div()
+            .id("toolbar")
+            .absolute()
+            .left_0()
+            .top(px(GAP))
+            .w(px(metrics.content.width))
+            .h(px(TOOLBAR_HEIGHT))
+            .flex()
+            .pl(px(GAP))
+            .pr(px(if right_hidden { window_buttons::WIDTH + GAP * 2.0 } else { GAP }))
+            .child(left)
+            // Empty space moves the window.
+            .child(div().flex_1().h_full().min_w(px(8.0)).window_control_area(WindowControlArea::Drag))
+            .child(right)
             .test_support()
             .into_any_element()
-    }
-
-    fn sort_entries(&self) -> Vec<Entry> {
-        let sort = self.app.settings().sort;
-        let mut entries: Vec<Entry> = SortKey::ALL
-            .into_iter()
-            .map(|key| Entry::new(key.label(), Choice::SortBy(key)).checked(sort.key == key))
-            .collect();
-        entries.push(Entry::separator());
-        entries.push(Entry::new("Ascending", Choice::SortAscending(true)).checked(sort.ascending));
-        entries.push(Entry::new("Descending", Choice::SortAscending(false)).checked(!sort.ascending));
-        entries
     }
 
     pub(crate) fn toggle_view_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -184,17 +180,18 @@ impl Hyve {
             return;
         }
         let metrics = self.metrics(window);
-        let position = gpui_kit::point(px(metrics.content.right() - 290.0), px(TOOLBAR_HEIGHT));
+        let right = metrics.content.right() - if metrics.right == 0.0 { window_buttons::WIDTH + GAP } else { 0.0 };
+        let position = gpui_kit::point(px(right - VIEW_WIDTH - GAP), px(GAP * 2.0 + TOOLBAR_HEIGHT));
         self.view_menu = Some(ViewMenu { position });
         cx.notify();
     }
 
-    pub(crate) fn render_view_menu(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_view_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.glass_on(cx) {
             return None;
         }
         let position = self.view_menu.as_ref()?.position;
-        let panel = self.view_panel(false, cx)?;
+        let panel = self.view_panel(false, window, cx)?;
         Some(
             deferred(anchored().position(position).snap_to_window_with_margin(px(8.0)).child(panel))
                 .with_priority(1)
@@ -202,75 +199,221 @@ impl Hyve {
         )
     }
 
+    /// Grid, Masonry, and List as small drawings of themselves.
+    fn view_picture(&self, mode: ViewMode, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let (id, label, command) = match mode {
+            ViewMode::Grid => ("mode-grid", "Grid", Command::ViewGrid),
+            ViewMode::Masonry => ("mode-masonry", "Masonry", Command::ViewMasonry),
+            ViewMode::List => ("mode-list", "List", Command::ViewList),
+        };
+        let chosen = self.app.settings().view_mode == mode;
+        let block =
+            |width: f32, height: f32| div().w(px(width)).h(px(height)).rounded(px(2.0)).bg(tokens.border_strong);
+        let drawing =
+            match mode {
+                ViewMode::Grid => div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .children((0..2).map(|_| div().flex().gap(px(4.0)).children((0..3).map(|_| block(22.0, 18.0))))),
+                ViewMode::Masonry => {
+                    div().flex().gap(px(4.0)).children([[24.0, 14.0], [14.0, 24.0], [19.0, 19.0]].map(|heights| {
+                        div().flex().flex_col().gap(px(4.0)).children(heights.map(|height| block(22.0, height)))
+                    }))
+                }
+                ViewMode::List => div().flex().flex_col().gap(px(4.0)).children((0..3).map(|_| {
+                    div().flex().items_center().gap(px(4.0)).child(block(11.0, 11.0)).child(block(59.0, 5.0))
+                })),
+            };
+        div()
+            .id(id)
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(4.0))
+            .aria_label(label)
+            .child(
+                div()
+                    .w_full()
+                    .h(px(62.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(tokens.control_radius)
+                    .border_2()
+                    .border_color(if chosen { tokens.accent } else { tokens.border })
+                    .hover(|style| style.bg(tokens.hover))
+                    .child(drawing),
+            )
+            .child(div().text_color(if chosen { tokens.accent } else { tokens.muted }).child(label))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.in_main(window, cx, move |this, window, cx| this.run(command, window, cx));
+            }))
+            .test_support()
+            .into_any_element()
+    }
+
     /// The popover's controls, for either window. In its own window the window draws the frame.
-    pub(crate) fn view_panel(&mut self, glass: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn view_panel(
+        &mut self,
+        glass: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         self.view_menu.as_ref()?;
         let tokens = Tokens::get(cx);
         let tokens = if glass { tokens.on_glass() } else { tokens };
         let settings = self.app.settings().clone();
-        // Segments share their row evenly.
-        let choice = |id: &'static str, label: &'static str, active: bool, cx: &mut Context<Self>| {
-            widgets::segment(id, label, active, cx).flex_1()
+        let heading = |name: &'static str, text: &'static str| {
+            div()
+                .w(px(86.0))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .text_color(tokens.muted)
+                .child(icon(name, 14.0))
+                .child(text)
         };
-        let mode_choice = |id, label, mode: ViewMode, command: Command, cx: &mut Context<Self>| {
-            choice(id, label, settings.view_mode == mode, cx)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.in_main(window, cx, move |this, window, cx| this.run(command, window, cx));
-                }))
-                .test_support()
-        };
-        let fit_choice = |id, label, fit: ImageFit, cx: &mut Context<Self>| {
-            choice(id, label, settings.image_fit == fit, cx)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.save(cx, |settings| settings.image_fit = fit);
-                    cx.notify();
-                }))
-                .test_support()
-        };
-        let info = settings.item_info;
-        let info_choice = |id, label, active: bool, set: fn(&mut hyve_core::Settings), cx: &mut Context<Self>| {
-            choice(id, label, active, cx)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.save(cx, set);
-                    cx.notify();
-                }))
-                .test_support()
-        };
+
         let this = cx.entity();
-        let slider = |id: &'static str,
+        let slider = |ids: [&'static str; 3],
+                      symbol: &'static str,
                       label: &'static str,
                       value: f32,
-                      minimum: f32,
-                      maximum: f32,
-                      step: f32,
-                      set: fn(&mut hyve_core::Settings, f32)| {
+                      (minimum, maximum, step): (f32, f32, f32),
+                      set: fn(&mut hyve_core::Settings, f32),
+                      cx: &mut Context<Self>| {
             let this = this.clone();
             let part = (value - minimum) / (maximum - minimum);
-            let control = hyve_ui::Slider::new(id, label, part, move |part, _, cx| {
+            let control = hyve_ui::Slider::new(ids[0], label, part, move |part, _, cx| {
                 let value = ((minimum + part * (maximum - minimum)) / step).round() * step;
                 this.update(cx, |this, cx| {
                     this.save(cx, |settings| set(settings, value));
                     cx.notify();
                 });
             });
+            let nudge = |id: &'static str, name: &'static str, by: f32, cx: &mut Context<Self>| {
+                let next = (value + by).clamp(minimum, maximum);
+                widgets::icon_button(id, name, format!("{label} {name}"), false, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.save(cx, |settings| set(settings, next));
+                        cx.notify();
+                    }))
+                    .test_support()
+            };
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.0))
-                .child(div().w(px(58.0)).flex_none().text_color(tokens.muted).child(label))
+                .gap(px(4.0))
+                .child(heading(symbol, label))
+                .child(nudge(ids[1], "minus", -step * 4.0, cx))
                 .child(div().flex_1().child(control))
+                .child(nudge(ids[2], "plus", step * 4.0, cx))
         };
 
+        let fit = |id: &'static str, label: &'static str, value: ImageFit, cx: &mut Context<Self>| {
+            widgets::segment(id, label, settings.image_fit == value, cx)
+                .flex_1()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.save(cx, |settings| settings.image_fit = value);
+                    cx.notify();
+                }))
+                .test_support()
+        };
+
+        let pill = |id: gpui_kit::ElementId,
+                    symbol: Option<&'static str>,
+                    label: &'static str,
+                    active: bool,
+                    set: Box<dyn Fn(&mut hyve_core::Settings)>,
+                    cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .h(px(28.0))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(10.0))
+                .rounded(tokens.chip_radius)
+                .border_1()
+                .border_color(if active { tokens.accent } else { tokens.border })
+                .when(active, |pill| pill.bg(tokens.selected))
+                .when(!active, |pill| pill.text_color(tokens.muted).hover(|style| style.bg(tokens.hover)))
+                .aria_label(label)
+                .when_some(symbol, |pill, name| pill.child(icon(name, 13.0)))
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.save(cx, |settings| set(settings));
+                    this.changed(cx);
+                }))
+                .test_support()
+        };
+
+        let info = settings.item_info;
+        let info_pills = [
+            (
+                "info-name",
+                "type",
+                "Name",
+                info.name,
+                (|s| s.item_info.name = !s.item_info.name) as fn(&mut hyve_core::Settings),
+            ),
+            ("info-tags", "tag", "Tags", info.tags, |s| s.item_info.tags = !s.item_info.tags),
+            ("info-colors", "palette", "Colors", info.colors, |s| s.item_info.colors = !s.item_info.colors),
+            ("info-format", "file-type", "Format", info.format_badge, |s| {
+                s.item_info.format_badge = !s.item_info.format_badge
+            }),
+            ("info-rating", "star", "Rating", info.rating, |s| s.item_info.rating = !s.item_info.rating),
+        ]
+        .map(|(id, symbol, label, active, set): (_, _, _, _, fn(&mut hyve_core::Settings))| {
+            pill(id.into(), Some(symbol), label, active, Box::new(set), cx)
+        });
+        let sort = settings.sort;
+        let sort_pills = SortKey::ALL.into_iter().enumerate().map(|(index, key)| {
+            let set = Box::new(move |settings: &mut hyve_core::Settings| settings.sort.key = key);
+            pill(("sort-key", index).into(), None, key.label(), sort.key == key, set, cx)
+        });
+        let sort_pills: Vec<_> = sort_pills.collect();
+        let direction =
+            |id: &'static str, name: &'static str, label: &'static str, ascending: bool, cx: &mut Context<Self>| {
+                widgets::icon_button(id, name, label, sort.ascending == ascending, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.save(cx, |settings| settings.sort.ascending = ascending);
+                        this.changed(cx);
+                    }))
+                    .test_support()
+            };
+        let translucent = widgets::switch("view-translucent", "Translucent background", settings.translucent, cx)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.in_main(window, cx, |this, window, cx| {
+                    let value = !this.app.settings().translucent;
+                    this.save(cx, |settings| settings.translucent = value);
+                    this.refresh_theme(window, cx);
+                });
+            }))
+            .test_support();
+
+        let height = f32::from(window.viewport_size().height);
         let panel = div()
             .id("view-menu")
             .occlude()
-            .w(px(280.0))
-            .p(px(10.0))
+            .w(px(VIEW_WIDTH))
+            .p(px(14.0))
             .flex()
             .flex_col()
-            .gap(px(10.0))
+            .gap(px(12.0))
             .when(!glass, |panel| {
-                panel.rounded(tokens.panel_radius).bg(tokens.popover).border_1().border_color(tokens.border).shadow_lg()
+                panel
+                    .max_h(px(height - 80.0))
+                    .overflow_y_scroll()
+                    .rounded(tokens.panel_radius)
+                    .bg(tokens.popover)
+                    .border_1()
+                    .border_color(tokens.border)
+                    .shadow_lg()
             })
             .text_color(tokens.foreground)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -278,43 +421,56 @@ impl Hyve {
                 this.view_menu = None;
                 cx.notify();
             }))
-            .child(
-                widgets::segmented(cx)
-                    .child(mode_choice("mode-grid", "Grid", ViewMode::Grid, Command::ViewGrid, cx))
-                    .child(mode_choice("mode-masonry", "Masonry", ViewMode::Masonry, Command::ViewMasonry, cx))
-                    .child(mode_choice("mode-list", "List", ViewMode::List, Command::ViewList, cx)),
-            )
-            .child(slider("view-size", "Size", settings.size, SIZE_MINIMUM, SIZE_MAXIMUM, 4.0, |s, v| s.size = v))
-            .child(slider("view-spacing", "Spacing", settings.spacing, 0.0, SPACING_MAXIMUM, 1.0, |s, v| s.spacing = v))
+            .child(div().flex().gap(px(10.0)).children(
+                [ViewMode::Grid, ViewMode::Masonry, ViewMode::List].map(|mode| self.view_picture(mode, &tokens, cx)),
+            ))
+            .child(slider(
+                ["view-size", "size-minus", "size-plus"],
+                "maximize-2",
+                "Size",
+                settings.size,
+                (SIZE_MINIMUM, SIZE_MAXIMUM, 4.0),
+                |s, v| s.size = v,
+                cx,
+            ))
+            .child(slider(
+                ["view-spacing", "spacing-minus", "spacing-plus"],
+                "move-horizontal",
+                "Spacing",
+                settings.spacing,
+                (0.0, SPACING_MAXIMUM, 1.0),
+                |s, v| s.spacing = v,
+                cx,
+            ))
             .when(settings.view_mode == ViewMode::Grid, |panel| {
-                panel.child(
-                    widgets::segmented(cx).child(fit_choice("fit-fill", "Fill", ImageFit::Fill, cx)).child(fit_choice(
+                panel.child(div().flex().items_center().gap(px(4.0)).child(heading("crop", "Images")).child(
+                    widgets::segmented(cx).flex_1().child(fit("fit-fill", "Fill", ImageFit::Fill, cx)).child(fit(
                         "fit-fit",
                         "Fit",
                         ImageFit::Fit,
                         cx,
                     )),
-                )
+                ))
             })
-            .child(widgets::heading("Item info", cx))
             .child(
-                widgets::segmented(cx)
-                    .child(info_choice("info-name", "Name", info.name, |s| s.item_info.name = !s.item_info.name, cx))
-                    .child(info_choice("info-tags", "Tags", info.tags, |s| s.item_info.tags = !s.item_info.tags, cx))
-                    .child(info_choice(
-                        "info-colors",
-                        "Colors",
-                        info.colors,
-                        |s| s.item_info.colors = !s.item_info.colors,
-                        cx,
-                    ))
-                    .child(info_choice(
-                        "info-format",
-                        "Format",
-                        info.format_badge,
-                        |s| s.item_info.format_badge = !s.item_info.format_badge,
-                        cx,
-                    )),
+                div()
+                    .flex()
+                    .items_center()
+                    .child(heading("arrow-up-down", "Sort by"))
+                    .child(div().flex_1())
+                    .child(direction("sort-ascending", "arrow-up", "Ascending", true, cx))
+                    .child(direction("sort-descending", "arrow-down", "Descending", false, cx)),
+            )
+            .child(div().flex().flex_wrap().gap(px(6.0)).mt(px(-8.0)).children(sort_pills))
+            .child(heading("info", "Item info").w_full())
+            .child(div().flex().flex_wrap().gap(px(6.0)).mt(px(-6.0)).children(info_pills))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(heading("blend", "Translucent").w(px(200.0)))
+                    .child(translucent),
             )
             .test_support();
         Some(panel.into_any_element())

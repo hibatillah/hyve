@@ -160,6 +160,9 @@ pub struct Item {
     pub added_at: Timestamp,
     pub modified_at: Timestamp,
     pub opened_at: Option<Timestamp>,
+    /// Stars given by the user, 0 to 5; 0 means not rated.
+    #[serde(default)]
+    pub rating: u8,
     pub deleted_at: Option<Timestamp>,
     pub folder_ids: Vec<FolderId>,
     pub tag_ids: Vec<TagId>,

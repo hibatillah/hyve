@@ -97,6 +97,12 @@ impl App {
         })
     }
 
+    pub fn set_rating(&mut self, ids: &[ItemId], rating: u8) -> Result<Change> {
+        let rating = rating.min(5);
+        let label = if rating == 0 { "Rating removed" } else { "Rated" };
+        self.change_items(label, ids, |item| item.rating = rating)
+    }
+
     /// Adds a tag by name, creating it when needed.
     pub fn add_tag(&mut self, ids: &[ItemId], name: &str) -> Result<Change> {
         let mut change = Change::new(format!("Tagged {}", name.trim()));

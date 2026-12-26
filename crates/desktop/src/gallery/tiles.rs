@@ -1,20 +1,85 @@
 //! What each gallery tile draws, in Grid, Masonry, and List.
 
-use crate::{Hyve, gallery::drag::DraggedItems};
+use crate::{
+    Hyve,
+    gallery::drag::DraggedItems,
+    shell::{LIST_HEADER_HEIGHT, Metrics},
+};
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
-    ParentElement, StatefulInteractiveElement, Styled, StyledImage, base::TestSupportExt, div, prelude::FluentBuilder,
-    px,
+    Animation, AnimationExt, AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ObjectFit, ParentElement, StatefulInteractiveElement, Styled, StyledImage, base::TestSupportExt,
+    div, prelude::FluentBuilder, px,
 };
 use hyve_core::{
     ItemId, View,
     settings::{ImageFit, ViewMode},
 };
 use hyve_layout::{Frame, Mode};
-use hyve_ui::{Tokens, format, widgets};
-use std::rc::Rc;
+use hyve_ui::{Tokens, format, motion, widgets};
+use std::{rc::Rc, sync::Arc, time::Duration};
 
 use super::*;
+
+const TAGS_WIDTH: f32 = 140.0;
+const RATING_WIDTH: f32 = 72.0;
+const FORMAT_WIDTH: f32 = 52.0;
+const DIMENSIONS_WIDTH: f32 = 100.0;
+const SIZE_WIDTH: f32 = 72.0;
+const DATE_WIDTH: f32 = 100.0;
+
+/// Which optional List columns fit.
+struct Columns {
+    tags: bool,
+}
+
+impl Columns {
+    fn for_width(width: f32) -> Self {
+        Self { tags: width >= 700.0 }
+    }
+}
+
+pub(crate) fn stars(rating: u8) -> String {
+    if rating == 0 { String::new() } else { "★".repeat(rating.into()) }
+}
+
+fn column(text: String, width: f32, tokens: &Tokens) -> gpui_kit::Div {
+    div()
+        .w(px(width))
+        .flex_none()
+        .truncate()
+        .text_size(px(hyve_ui::size::TEXT_SMALL))
+        .text_color(tokens.muted)
+        .child(text)
+}
+
+const CARD: (f32, f32) = (72.0, 88.0);
+const CARD_PAD: f32 = crate::folders::PAD;
+
+/// Left, right, then middle card of the empty state.
+pub(super) struct EmptyCards {
+    dark: bool,
+    images: [Arc<gpui_kit::RenderImage>; 3],
+}
+
+impl EmptyCards {
+    fn new(tokens: &Tokens) -> Option<Self> {
+        let card = |degrees: f32| {
+            let (width, height) = (CARD.0 as u32 * 2, CARD.1 as u32 * 2);
+            let channels = |color: gpui_kit::Rgba| [color.r, color.g, color.b, 1.0].map(|part| (part * 255.0) as u8);
+            let (fill, edge) = (channels(tokens.surface_raised), channels(tokens.border_strong));
+            let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+            for y in 0..height {
+                for x in 0..width {
+                    let border = x < 4 || y < 4 || x >= width - 4 || y >= height - 4;
+                    rgba.extend_from_slice(if border { &edge } else { &fill });
+                }
+            }
+            let picture = hyve_media::Picture { width, height, rgba };
+            crate::folders::tilted(&picture, degrees, CARD.0 as u32, CARD.1 as u32)
+        };
+        Some(Self { dark: tokens.dark, images: [card(-9.0)?, card(9.0)?, card(0.0)?] })
+    }
+}
 
 fn badge(text: String, tokens: &Tokens) -> gpui_kit::Div {
     div()
@@ -31,28 +96,95 @@ fn badge(text: String, tokens: &Tokens) -> gpui_kit::Div {
 }
 
 impl Hyve {
-    pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_empty(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let tokens = Tokens::get(cx);
-        let (title, hint) = if self.browse.is_narrowed() {
-            ("Nothing matches", "Change the search or remove a filter.")
+        let (title, seed) = if self.browse.is_narrowed() {
+            ("Nothing matches the search or filters", 0)
         } else {
             match self.browse.view() {
-                Some(View::Trash) => ("Trash is empty", "Items stay here for 30 days."),
-                Some(View::Inbox) => ("Inbox is empty", "Items without a folder show here."),
-                Some(View::RecentlyUsed) => ("Nothing used yet", "Items you open or preview show here."),
-                _ => ("Drop files here", "Images and MP4 videos. Or press Ctrl+O, or Ctrl+V to paste."),
+                Some(View::Trash) => ("Trash is empty", 1),
+                Some(View::Inbox) => ("Inbox is empty", 2),
+                Some(View::RecentlyUsed) => ("Nothing used yet", 3),
+                _ => ("Drop files here, or press Ctrl+O to add them", 4),
             }
         };
+        if self.gallery.empty_cards.as_ref().is_none_or(|cards| cards.dark != tokens.dark) {
+            self.gallery.empty_cards = EmptyCards::new(&tokens);
+        }
+        let animate = self.gallery.animate;
+        let cards = self.gallery.empty_cards.iter().flat_map(|cards| cards.images.clone()).enumerate().map(
+            move |(index, image)| {
+                // Left and right cards sit lower, under the middle one.
+                let (left, top) = [(0.0, 10.0), (88.0, 10.0), (44.0, 0.0)][index];
+                let card = div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .child(gpui_kit::img(image).w(px(CARD.0 + CARD_PAD * 2.0)).h(px(CARD.1 + CARD_PAD * 2.0)));
+                if !animate {
+                    return card.into_any_element();
+                }
+                let id = ("empty-card", seed * 8 + index);
+                card.with_animation(id, Animation::new(Duration::from_millis(720)), move |card, progress| {
+                    let fall = motion::ease_out(((progress - index as f32 * 0.18) / 0.6).clamp(0.0, 1.0));
+                    card.top(px(top - (1.0 - fall) * 64.0)).opacity(fall)
+                })
+                .into_any_element()
+            },
+        );
         div()
+            .id("empty")
             .absolute()
             .inset_0()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(6.0))
-            .child(div().text_size(px(16.0)).child(title))
-            .child(div().text_color(tokens.muted).child(hint))
+            .gap(px(12.0))
+            .aria_label(title)
+            .child(div().relative().w(px(176.0)).h(px(116.0)).children(cards))
+            .child(div().text_color(tokens.muted).child(title))
+            .test_support()
+            .into_any_element()
+    }
+
+    /// The column titles of List, floating under the toolbar while rows scroll beneath.
+    pub(super) fn render_list_header(&self, metrics: &Metrics, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = Tokens::get(cx);
+        let columns = Columns::for_width(metrics.gallery.width);
+        let picture = self.gallery.layout.rects.first().map_or(32.0, |rect| rect.height - 8.0);
+        let title = |text: &'static str, width: f32| column(text.to_string(), width, &tokens);
+        div()
+            .id("list-header")
+            .absolute()
+            .left(px(PAD))
+            .right(px(PAD))
+            .top(px(metrics.top - LIST_HEADER_HEIGHT - 2.0))
+            .h(px(LIST_HEADER_HEIGHT))
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .px(px(4.0))
+            .rounded(tokens.control_radius)
+            .bg(tokens.sidebar)
+            .border_1()
+            .border_color(tokens.border)
+            .occlude()
+            .child(div().w(px(picture)).flex_none())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(hyve_ui::size::TEXT_SMALL))
+                    .text_color(tokens.muted)
+                    .child("Name"),
+            )
+            .when(columns.tags, |row| row.child(title("Tags", TAGS_WIDTH)).child(title("Rating", RATING_WIDTH)))
+            .child(title("Format", FORMAT_WIDTH))
+            .child(title("Dimensions", DIMENSIONS_WIDTH))
+            .child(title("File size", SIZE_WIDTH))
+            .child(title("Date added", DATE_WIDTH))
+            .test_support()
             .into_any_element()
     }
 
@@ -106,7 +238,7 @@ impl Hyve {
         div()
             .absolute()
             .left(px(PAD + frame.rect.x))
-            .top(px(PAD_TOP + frame.rect.y - self.gallery.scroll))
+            .top(px(self.gallery.top + frame.rect.y - self.gallery.scroll))
             .w(px(frame.rect.width))
             .h(px(frame.rect.height))
             .opacity(frame.opacity)
@@ -172,6 +304,7 @@ impl Hyve {
         let video_frame = self.hover_frame(id);
         let Some(item) = self.app.item(id) else { return div().into_any_element() };
         let list = self.layout_mode() == Mode::List;
+        let columns = Columns::for_width(self.gallery.laid_out.map_or(0.0, |options| options.width));
         let selected = self.selection.contains(id);
         let settings = self.app.settings();
         let info = settings.item_info;
@@ -217,11 +350,30 @@ impl Hyve {
                 .when(!selected, |row| row.hover(|style| style.bg(tokens.hover)))
                 .child(picture)
                 .child(div().flex_1().min_w_0().truncate().child(name.clone()))
-                .child(column(tags.join(", "), 160.0, &tokens))
-                .child(column(item.kind.label().to_string(), 48.0, &tokens))
-                .child(column(format!("{} × {}", item.displayed_size().0, item.displayed_size().1), 100.0, &tokens))
-                .child(column(format::size(item.file_size), 72.0, &tokens))
-                .child(column(format::date(item.added_at), 140.0, &tokens))
+                .when(columns.tags, |row| {
+                    row.child(column(tags.join(", "), TAGS_WIDTH, &tokens)).child(column(
+                        stars(item.rating),
+                        RATING_WIDTH,
+                        &tokens,
+                    ))
+                })
+                .child(column(item.kind.label().to_string(), FORMAT_WIDTH, &tokens))
+                .child(column(
+                    format!("{} × {}", item.displayed_size().0, item.displayed_size().1),
+                    DIMENSIONS_WIDTH,
+                    &tokens,
+                ))
+                .child(column(format::size(item.file_size), SIZE_WIDTH, &tokens))
+                .child({
+                    let exact = gpui_kit::SharedString::from(format::date(item.added_at));
+                    column(format::relative(item.added_at, hyve_core::now_millis()), DATE_WIDTH, &tokens)
+                        .id(("added", id.0 as u64))
+                        .aria_label(exact.clone())
+                        .tooltip(move |window, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(exact.clone()).build(window, cx)
+                        })
+                        .test_support()
+                })
         } else {
             let mut lines = div().flex().flex_col().pt(px(4.0)).overflow_hidden().h(px(caption));
             if info.name {
@@ -239,16 +391,29 @@ impl Hyve {
                 );
             }
             if info.colors {
-                lines = lines.child(div().h(px(14.0)).flex_none().flex().gap(px(4.0)).items_center().children(
-                    item.colors.iter().map(|color| {
+                // Overlapping circles, like a fanned palette.
+                lines = lines.child(div().h(px(18.0)).flex_none().flex().items_center().children(
+                    item.colors.iter().enumerate().map(|(index, color)| {
                         div()
-                            .size(px(9.0))
+                            .size(px(14.0))
+                            .flex_none()
+                            .when(index > 0, |dot| dot.ml(px(-5.0)))
                             .rounded_full()
                             .border_1()
-                            .border_color(tokens.border)
+                            .border_color(tokens.content)
                             .bg(gpui_kit::rgb(color.rgb.to_u32()))
                     }),
                 ));
+            }
+            if info.rating {
+                lines = lines.child(
+                    div()
+                        .h(px(18.0))
+                        .flex_none()
+                        .text_size(px(hyve_ui::size::TEXT_SMALL))
+                        .text_color(tokens.muted)
+                        .child(stars(item.rating)),
+                );
             }
             div().size_full().flex().flex_col().child(picture).when(caption > 0.0, |body| body.child(lines)).when(
                 selected,

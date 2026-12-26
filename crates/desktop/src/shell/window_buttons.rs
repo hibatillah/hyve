@@ -69,6 +69,9 @@ impl Hyve {
             .h(px(INSET + HEIGHT))
             // The preview behind them is black in both themes.
             .when(self.preview.is_some(), |bar| bar.text_color(rgb(0xfafafa)))
+            .when(metrics.right == 0.0 && self.preview.is_none(), |bar| {
+                bar.bg(tokens.sidebar).rounded_bl(tokens.panel_radius)
+            })
             .when(fullscreen, |bar| {
                 bar.bg(tokens.popover).on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if !*hovered {

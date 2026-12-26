@@ -77,11 +77,12 @@ pub struct ItemInfo {
     pub tags: bool,
     pub colors: bool,
     pub format_badge: bool,
+    pub rating: bool,
 }
 
 impl Default for ItemInfo {
     fn default() -> Self {
-        Self { name: true, tags: false, colors: false, format_badge: true }
+        Self { name: true, tags: false, colors: false, format_badge: true, rating: false }
     }
 }
 

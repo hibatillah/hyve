@@ -77,6 +77,9 @@ pub struct Filter {
     pub folder_ids: Vec<FolderId>,
     pub formats: Vec<MediaKind>,
     pub shapes: Vec<Shape>,
+    /// Star counts to keep; 0 is "not rated".
+    #[serde(default)]
+    pub ratings: Vec<u8>,
     /// Longest side in pixels.
     pub dimensions: Option<Range>,
     /// Bytes.
@@ -97,7 +100,9 @@ impl Filter {
         let in_range = |range: &Option<Range>, value: Option<Timestamp>| {
             range.is_none_or(|range| value.is_some_and(|value| range.contains(value)))
         };
-        (self.colors.is_empty() || self.colors.iter().any(|wanted| color::palette_contains(&item.colors, *wanted)))
+        (self.ratings.is_empty() || self.ratings.contains(&item.rating))
+            && (self.colors.is_empty()
+                || self.colors.iter().any(|wanted| color::palette_contains(&item.colors, *wanted)))
             && (self.tag_ids.is_empty() || self.tag_ids.iter().any(|id| item.tag_ids.contains(id)))
             && (self.folder_ids.is_empty() || self.folder_ids.iter().any(|id| item.folder_ids.contains(id)))
             && (self.formats.is_empty() || self.formats.contains(&item.kind))

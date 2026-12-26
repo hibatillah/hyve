@@ -36,7 +36,7 @@ impl Default for Covers {
 
 /// The picture cropped to `width` by `height` with round corners, turned by `degrees`, drawn at 2x
 /// on a transparent canvas `PAD` larger on every side.
-fn tilted(picture: &hyve_media::Picture, degrees: f32, width: u32, height: u32) -> Option<Arc<RenderImage>> {
+pub(crate) fn tilted(picture: &hyve_media::Picture, degrees: f32, width: u32, height: u32) -> Option<Arc<RenderImage>> {
     let (card_width, card_height) = (width as f32 * 2.0, height as f32 * 2.0);
     let columns = ((width as f32 + PAD * 2.0) * 2.0) as usize;
     let rows = ((height as f32 + PAD * 2.0) * 2.0) as usize;
@@ -234,7 +234,16 @@ impl Hyve {
             .w(px(metrics.gallery.width))
             .h(px(metrics.gallery.height))
             .overflow_y_scroll()
-            .child(div().flex().flex_wrap().gap(px(8.0)).p(px(16.0)).children(chips).child(new_tag))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(8.0))
+                    .p(px(16.0))
+                    .pt(px(metrics.top + 8.0))
+                    .children(chips)
+                    .child(new_tag),
+            )
             .test_support()
             .into_any_element()
     }
@@ -285,7 +294,9 @@ impl Hyve {
             .w(px(metrics.gallery.width))
             .h(px(metrics.gallery.height))
             .overflow_y_scroll()
-            .child(div().flex().flex_wrap().gap(px(16.0)).p(px(16.0)).children(cards).child(new_card))
+            .child(
+                div().flex().flex_wrap().gap(px(16.0)).p(px(16.0)).pt(px(metrics.top)).children(cards).child(new_card),
+            )
             .test_support()
             .into_any_element()
     }

@@ -7,7 +7,7 @@ pub(crate) mod menu;
 pub(crate) mod sidebar;
 pub(crate) mod system;
 pub(crate) mod toast;
-mod toolbar;
+pub(crate) mod toolbar;
 mod window_buttons;
 pub(crate) use toolbar::ViewMenu;
 
@@ -25,6 +25,7 @@ use hyve_core::{
     ItemId, View,
     settings::{
         GALLERY_MINIMUM, LEFT_SIDEBAR_MAXIMUM, LEFT_SIDEBAR_MINIMUM, RIGHT_SIDEBAR_MAXIMUM, RIGHT_SIDEBAR_MINIMUM,
+        ViewMode,
     },
 };
 use hyve_layout::Rect;
@@ -49,7 +50,10 @@ use crate::{
 
 pub(crate) const GAP: f32 = 6.0;
 pub(crate) const TOOLBAR_HEIGHT: f32 = 44.0;
-pub(crate) const FILTER_BAR_HEIGHT: f32 = 40.0;
+pub(crate) const FILTER_BAR_HEIGHT: f32 = 44.0;
+pub(crate) const LIST_HEADER_HEIGHT: f32 = 32.0;
+/// Room both floating bars need side by side with the filters inside the right one.
+const INLINE_FILTERS_WIDTH: f32 = 940.0;
 
 /// A sidebar on its way in or out: 0 is off screen, 1 is in place.
 #[derive(Clone, Copy, Debug)]
@@ -106,6 +110,10 @@ pub(crate) struct Metrics {
     pub content: Rect,
     /// The gallery inside it.
     pub gallery: Rect,
+    /// Space above the first row of items, under the floating bars.
+    pub top: f32,
+    pub filters_inline: bool,
+    pub filter_row: bool,
 }
 
 pub struct Hyve {
@@ -311,9 +319,30 @@ impl Hyve {
         let (left_column, right_column) = (full(left) * left_shown, full(right) * right_shown);
         let (left_offset, right_offset) = (full(left) - left_column, full(right) - right_column);
         let content = Rect::new(left_column, 0.0, (width - left_column - right_column).max(0.0), height);
-        let top = TOOLBAR_HEIGHT + if self.filter_bar { FILTER_BAR_HEIGHT } else { 0.0 };
-        let gallery = Rect::new(content.x, top, content.width, (height - top).max(0.0));
-        Metrics { window: (width, height), left, right, left_offset, right_offset, content, gallery }
+        let reserve = if right == 0.0 { window_buttons::WIDTH } else { 0.0 };
+        let filters_inline = self.filter_bar && content.width - reserve >= INLINE_FILTERS_WIDTH;
+        let filter_row = self.filter_bar && (!filters_inline || self.browse.is_narrowed());
+        let list = self.app.settings().view_mode == ViewMode::List && matches!(self.browse.page, Page::Items(_));
+        let mut top = GAP + TOOLBAR_HEIGHT + GAP;
+        if filter_row {
+            top += FILTER_BAR_HEIGHT + GAP;
+        }
+        if list {
+            top += LIST_HEADER_HEIGHT + 2.0;
+        }
+        let gallery = content;
+        Metrics {
+            window: (width, height),
+            left,
+            right,
+            left_offset,
+            right_offset,
+            content,
+            gallery,
+            top,
+            filters_inline,
+            filter_row,
+        }
     }
 
     fn drag_sidebar(&mut self, x: f32, window: &Window, cx: &mut Context<Self>) {
@@ -430,13 +459,14 @@ impl Render for Hyve {
                     .h(px(content.height))
                     .bg(tokens.content)
                     .child(self.render_drop_catcher(cx))
-                    .child(self.render_toolbar(&metrics, window, cx))
-                    .when(self.filter_bar, |column| column.child(self.render_filter_bar(&metrics, cx)))
                     .child(match self.browse.page {
                         Page::Items(_) => self.render_gallery(&metrics, window, cx),
                         Page::Folders => self.render_folder_page(&metrics, window, cx),
                         Page::Tags => self.render_tag_page(&metrics, cx),
                     })
+                    // The bars float over the gallery, which scrolls under them.
+                    .child(self.render_toolbar(&metrics, window, cx))
+                    .when(metrics.filter_row, |column| column.child(self.render_filter_bar(&metrics, cx)))
                     .child(self.render_drop_overlay(cx)),
             )
             .when(metrics.left > 0.0, |root| {

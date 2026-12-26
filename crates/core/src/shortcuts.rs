@@ -91,6 +91,7 @@ commands! {
     Preview => "item.preview", "Item", "Preview", "space", Item;
     Open => "item.open", "Item", "Open", "enter", Item;
     OpenWithDefaultApp => "item.open_default", "Item", "Open in default app", "ctrl-enter", Item;
+    ShowInExplorer => "item.reveal", "Item", "Show in Explorer", "ctrl-shift-r", Item;
     Rename => "item.rename", "Item", "Rename", "f2", Item;
     AddTag => "item.tag", "Item", "Add tag", "t", Item;
     AddToFolder => "item.folder", "Item", "Add to folder", "f", Item;

@@ -9,15 +9,18 @@ use gpui_kit::{
     px, rgb,
 };
 use hyve_core::{
-    FolderId, ItemId, MediaKind, SortKey, TagId, View,
+    FolderId, ItemId, MediaKind, TagId, View,
     filter::{Presence, Shape},
     shortcuts::{Command, display},
 };
 use hyve_ui::{Tokens, icon, motion, widgets};
 
-use crate::{Hyve, search::filters::RangeChoice};
+use crate::{
+    Hyve,
+    search::filters::{Category, RangeChoice},
+};
 
-const WIDTH: f32 = 232.0;
+const WIDTH: f32 = 264.0;
 
 /// What a menu row does.
 #[derive(Clone, Debug)]
@@ -35,8 +38,9 @@ pub(crate) enum Choice {
     DeleteFolder(FolderId),
     RenameTag(TagId),
     DeleteTag(TagId),
-    SortBy(SortKey),
-    SortAscending(bool),
+    Rate(u8),
+    FilterRating(u8),
+    FilterCategory(Category),
     EmptyTrash,
     FilterTag(TagId),
     FilterFolder(FolderId),
@@ -59,11 +63,23 @@ pub(crate) struct Entry {
     swatch: Option<u32>,
     indent: bool,
     choice: Option<Choice>,
+    /// A row of square buttons instead of one row of text.
+    tiles: Vec<Entry>,
+    /// A row of five stars showing this rating.
+    stars: Option<u8>,
 }
 
 impl Entry {
     pub fn new(label: impl Into<SharedString>, choice: Choice) -> Self {
         Self { label: label.into(), choice: Some(choice), ..Default::default() }
+    }
+
+    pub fn tiles(tiles: Vec<Entry>) -> Self {
+        Self { tiles, ..Default::default() }
+    }
+
+    pub fn stars(rating: u8) -> Self {
+        Self { stars: Some(rating), ..Default::default() }
     }
 
     pub fn separator() -> Self {
@@ -169,6 +185,64 @@ impl Hyve {
         }
         let height = f32::from(window.viewport_size().height);
         let rows = menu.entries.iter().enumerate().map(|(index, entry)| {
+            if !entry.tiles.is_empty() {
+                let tiles = entry.tiles.iter().enumerate().filter_map(|(number, tile)| {
+                    let choice = tile.choice.clone()?;
+                    Some(
+                        div()
+                            .id(("menu-tile", number))
+                            .flex_1()
+                            .h(px(56.0))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(4.0))
+                            .rounded(tokens.control_radius)
+                            .bg(tokens.hover)
+                            .hover(|style| style.bg(tokens.selected))
+                            .text_size(px(hyve_ui::size::TEXT_SMALL))
+                            .aria_label(tile.label.clone())
+                            .when_some(tile.icon, |button, name| button.child(icon(name, 16.0)))
+                            .child(tile.label.clone())
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                let choice = choice.clone();
+                                this.in_main(window, cx, move |this, window, cx| {
+                                    this.choose(choice, false, window, cx)
+                                });
+                            }))
+                            .test_support(),
+                    )
+                });
+                return div().flex().flex_none().gap(px(4.0)).pb(px(2.0)).children(tiles).into_any_element();
+            }
+            if let Some(rating) = entry.stars {
+                let stars = (1..=5u8).map(|star| {
+                    // Picking the current rating again removes it.
+                    let wanted = if star == rating { 0 } else { star };
+                    div()
+                        .id(("menu-star", star as usize))
+                        .size(px(hyve_ui::size::CONTROL))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(tokens.control_radius)
+                        .hover(|style| style.bg(tokens.hover))
+                        .text_color(if star <= rating { tokens.accent } else { tokens.muted })
+                        .text_size(px(18.0))
+                        .aria_label(format!("Rate {star}"))
+                        .child(if star <= rating { "★" } else { "☆" })
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.in_main(window, cx, move |this, window, cx| {
+                                this.choose(Choice::Rate(wanted), false, window, cx)
+                            });
+                        }))
+                        .test_support()
+                });
+                return div().flex().flex_none().justify_center().children(stars).into_any_element();
+            }
             let Some(choice) = entry.choice.clone() else {
                 return div().flex_none().h(px(1.0)).my(px(4.0)).mx(px(8.0)).bg(tokens.border).into_any_element();
             };
@@ -278,13 +352,14 @@ impl Hyve {
             Choice::DeleteFolder(folder) => self.ask_delete_folder(folder, window, cx),
             Choice::RenameTag(tag) => self.ask_rename_tag(tag, window, cx),
             Choice::DeleteTag(tag) => self.ask_delete_tag(tag, window, cx),
-            Choice::SortBy(key) => {
-                self.save(cx, |settings| settings.sort.key = key);
-                self.changed(cx);
+            Choice::Rate(rating) => {
+                let result = self.app.set_rating(&ids, rating);
+                self.apply(result, cx);
             }
-            Choice::SortAscending(ascending) => {
-                self.save(cx, |settings| settings.sort.ascending = ascending);
-                self.changed(cx);
+            Choice::FilterCategory(category) => {
+                if let Some(position) = position {
+                    self.open_filter(position, category, cx);
+                }
             }
             Choice::EmptyTrash => self.ask_empty_trash(window, cx),
             filter => self.choose_filter(filter, cx),
@@ -366,12 +441,17 @@ impl Hyve {
                 Entry::new("Empty Trash", Choice::EmptyTrash),
             ]
         } else {
+            let rating = self.app.item(id).map_or(0, |item| item.rating);
             let mut entries = vec![
-                self.command_entry(Command::Preview, "Preview").icon("eye"),
-                self.command_entry(Command::OpenWithDefaultApp, "Open in default app").icon("external-link"),
-                self.command_entry(Command::Copy, "Copy").icon("copy"),
-                self.command_entry(Command::Rename, "Rename").icon("pencil"),
+                Entry::tiles(vec![
+                    self.command_entry(Command::Preview, "Preview").icon("eye"),
+                    self.command_entry(Command::OpenWithDefaultApp, "Open").icon("external-link"),
+                    self.command_entry(Command::ShowInExplorer, "Explorer").icon("folder-open"),
+                    self.command_entry(Command::Copy, "Copy").icon("copy"),
+                ]),
+                Entry::stars(rating),
                 Entry::separator(),
+                self.command_entry(Command::Rename, "Rename").icon("pencil"),
                 Entry::new("Add to folder…", Choice::FolderPicker(ids.clone())).icon("folder-plus"),
             ];
             if let Some(View::Folder(folder)) = self.browse.view() {

@@ -27,6 +27,8 @@ const MARGIN: f32 = 48.0;
 const TOP: f32 = 56.0;
 const CONTROLS: f32 = 56.0;
 const MAXIMUM_ZOOM: f32 = 16.0;
+/// About two wheel steps below fitting the window.
+const MINIMUM_ZOOM: f32 = 0.75;
 
 pub(crate) struct Preview {
     pub id: ItemId,
@@ -230,7 +232,8 @@ impl Hyve {
         if preview.video.is_some() {
             return;
         }
-        let zoom = (preview.zoom * factor).clamp(0.25, MAXIMUM_ZOOM);
+        // A small picture shown at actual size may already be below the minimum.
+        let zoom = (preview.zoom * factor).clamp(MINIMUM_ZOOM.min(preview.zoom), MAXIMUM_ZOOM);
         let ratio = zoom / preview.zoom;
         let from_center = (f32::from(at.x - size.width / 2.0), f32::from(at.y - size.height / 2.0));
         preview.pan = (

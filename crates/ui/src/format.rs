@@ -22,6 +22,21 @@ pub fn duration(millis: u64) -> String {
     if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
 }
 
+/// "Today", "1 day ago", "3 weeks ago": how long ago, by calendar day.
+pub fn relative(millis: i64, now: i64) -> String {
+    let day = |millis: i64| DateTime::from_timestamp_millis(millis).map(|time| time.with_timezone(&Local).date_naive());
+    let (Some(then), Some(today)) = (day(millis), day(now)) else { return String::new() };
+    let days = (today - then).num_days().max(0);
+    let (count, unit) = match days {
+        0 => return "Today".into(),
+        1..=6 => (days, "day"),
+        7..=29 => (days / 7, "week"),
+        30..=364 => (days / 30, "month"),
+        _ => (days / 365, "year"),
+    };
+    format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
+}
+
 /// "26 Dec 2026, 14:05" in local time.
 pub fn date(millis: i64) -> String {
     DateTime::from_timestamp_millis(millis)
@@ -40,5 +55,15 @@ mod tests {
         assert_eq!(size(300 * 1024), "300 KB");
         assert_eq!(duration(7_400), "0:07");
         assert_eq!(duration(3_723_000), "1:02:03");
+    }
+
+    #[test]
+    fn dates_read_as_how_long_ago() {
+        const DAY: i64 = 86_400_000;
+        let now = 1_800_000_000_000;
+        assert_eq!(relative(now, now), "Today");
+        assert_eq!(relative(now - DAY, now), "1 day ago");
+        assert_eq!(relative(now - 15 * DAY, now), "2 weeks ago");
+        assert_eq!(relative(now - 400 * DAY, now), "1 year ago");
     }
 }

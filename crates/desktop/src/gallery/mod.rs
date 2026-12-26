@@ -30,7 +30,6 @@ use crate::{
 };
 
 const PAD: f32 = 16.0;
-const PAD_TOP: f32 = 6.0;
 const PAD_BOTTOM: f32 = 24.0;
 
 /// An item, or a file still being added.
@@ -56,6 +55,10 @@ pub(crate) struct Gallery {
     scroll_goal: f32,
     last_tick: Option<Instant>,
     height: f32,
+    /// Space above the first row, under the floating bars.
+    top: f32,
+    /// The falling cards of an empty page, drawn once per theme.
+    empty_cards: Option<tiles::EmptyCards>,
     /// Screen position of the gallery's top left corner.
     origin: (f32, f32),
     pub pointer: Point<Pixels>,
@@ -88,6 +91,8 @@ impl Gallery {
             scroll_goal: 0.0,
             last_tick: None,
             height: 0.0,
+            top: 0.0,
+            empty_cards: None,
             origin: (0.0, 0.0),
             pointer: point(px(0.0), px(0.0)),
             rubber: None,
@@ -120,7 +125,7 @@ impl Gallery {
     }
 
     fn maximum_scroll(&self) -> f32 {
-        (self.layout.content_height + PAD_TOP + PAD_BOTTOM - self.height).max(0.0)
+        (self.layout.content_height + self.top + PAD_BOTTOM - self.height).max(0.0)
     }
 
     pub(crate) fn scroll_to(&mut self, value: f32, smooth: bool) {
@@ -132,7 +137,7 @@ impl Gallery {
 
     fn viewport(&self) -> Rect {
         let width = self.laid_out.map_or(0.0, |options| options.width);
-        Rect::new(0.0, self.scroll - PAD_TOP, width, self.height)
+        Rect::new(0.0, self.scroll - self.top, width, self.height)
     }
 
     /// The window position of an item's tile, for the preview to grow from.
@@ -141,7 +146,7 @@ impl Gallery {
         let rect = frame.rect;
         Some(Rect::new(
             self.origin.0 + PAD + rect.x,
-            self.origin.1 + PAD_TOP + rect.y - self.scroll,
+            self.origin.1 + self.top + rect.y - self.scroll,
             rect.width,
             rect.height - self.laid_out.map_or(0.0, |options| options.caption_height),
         ))
@@ -153,7 +158,7 @@ impl Gallery {
     }
 
     fn content_point(&self, position: Point<Pixels>) -> (f32, f32) {
-        (f32::from(position.x) - self.origin.0 - PAD, f32::from(position.y) - self.origin.1 - PAD_TOP + self.scroll)
+        (f32::from(position.x) - self.origin.0 - PAD, f32::from(position.y) - self.origin.1 - self.top + self.scroll)
     }
 }
 
@@ -161,8 +166,10 @@ fn caption_height(info: ItemInfo, mode: Mode) -> f32 {
     if mode == Mode::List {
         return 0.0;
     }
-    let lines =
-        if info.name { 20.0 } else { 0.0 } + if info.tags { 18.0 } else { 0.0 } + if info.colors { 14.0 } else { 0.0 };
+    let lines = if info.name { 20.0 } else { 0.0 }
+        + if info.tags { 18.0 } else { 0.0 }
+        + if info.colors { 18.0 } else { 0.0 }
+        + if info.rating { 18.0 } else { 0.0 };
     if lines > 0.0 { lines + 6.0 } else { 0.0 }
 }
 
@@ -238,9 +245,9 @@ impl Hyve {
         let Some(index) = gallery.keys.iter().position(|key| *key == Key::Item(id)) else { return };
         let rect = gallery.layout.rects[index];
         if rect.y < gallery.scroll {
-            gallery.scroll_to(rect.y - PAD_TOP, true);
-        } else if rect.bottom() + PAD_TOP > gallery.scroll + gallery.height {
-            gallery.scroll_to(rect.bottom() + PAD_TOP + PAD - gallery.height, true);
+            gallery.scroll_to(rect.y, true);
+        } else if rect.bottom() + gallery.top > gallery.scroll + gallery.height {
+            gallery.scroll_to(rect.bottom() + gallery.top + PAD - gallery.height, true);
         }
     }
 
@@ -271,11 +278,12 @@ impl Hyve {
         let area = metrics.gallery;
         let (old_x, old_y) = self.gallery.origin;
         self.gallery.origin = (area.x, area.y);
+        let old_top = std::mem::replace(&mut self.gallery.top, metrics.top);
         // Sidebars and the filter bar appear at once; tiles stay put on screen and glide from there.
         if self.gallery.animate && self.gallery.laid_out.is_some() {
             // A dragged sidebar edge is followed directly.
             let delta_x = if self.resizing.is_none() { old_x - area.x } else { 0.0 };
-            self.gallery.motion.shift(delta_x, old_y - area.y);
+            self.gallery.motion.shift(delta_x, old_y - area.y + old_top - metrics.top);
         }
         self.gallery.height = area.height;
         self.relayout((area.width - PAD * 2.0).max(1.0));
@@ -303,7 +311,7 @@ impl Hyve {
             div()
                 .absolute()
                 .left(px(PAD + area.x))
-                .top(px(PAD_TOP + area.y - self.gallery.scroll))
+                .top(px(self.gallery.top + area.y - self.gallery.scroll))
                 .w(px(area.width))
                 .h(px(area.height))
                 .border_1()
@@ -311,6 +319,8 @@ impl Hyve {
                 .bg(tokens.accent_soft)
         });
         let empty = self.gallery.keys.is_empty().then(|| self.render_empty(cx));
+        let header = (self.layout_mode() == Mode::List && !self.gallery.keys.is_empty())
+            .then(|| self.render_list_header(metrics, cx));
         let scrollbar = self.render_scrollbar(cx);
 
         div()
@@ -324,6 +334,7 @@ impl Hyve {
             .on_mouse_down(MouseButton::Right, cx.listener(Self::background_menu))
             .children(tiles)
             .children(rubber)
+            .children(header)
             .children(scrollbar)
             .children(empty)
             .test_support()
@@ -334,14 +345,4 @@ impl Hyve {
     pub fn is_settled(&self) -> bool {
         !self.gallery.motion.is_moving()
     }
-}
-
-fn column(text: String, width: f32, tokens: &Tokens) -> gpui_kit::Div {
-    div()
-        .w(px(width))
-        .flex_none()
-        .truncate()
-        .text_size(px(hyve_ui::size::TEXT_SMALL))
-        .text_color(tokens.muted)
-        .child(text)
 }

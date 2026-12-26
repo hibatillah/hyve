@@ -78,3 +78,5 @@ Phase 0, release build without the driver, 5,000 items, 1920×1080 panel running
 | Instagram, TikTok, and Threads use the right-click panel, with the link of the post around the picture | A save button on each site | One path that needs no knowledge of each site's markup | `describe` in `extension/content.js` |
 | Embed Geist and Hyve's own filled icons in `hyve-ui` | Segoe UI and Lucide outlines | The design system names Geist, and outline icons looked weak. Geist is OFL; its license is beside the files. | `crates/ui/assets`, `crates/ui/src/assets.rs` |
 | Own `Slider` element | GPUI Kit's slider | One look for size, spacing, video position and volume. | `crates/ui/src/slider.rs` |
+| Floating bars are solid, with a border and shadow | Glass look in a separate window per bar | GPUI cannot blur behind an element; a window per bar would lag behind resizing and take focus | `shell/toolbar.rs` `floating_bar` |
+| Items have a rating, 0 to 5 | Leave ratings out | The review asks for a Rating filter, column and sidebar row | schema migration 2 |

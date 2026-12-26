@@ -29,17 +29,17 @@ Source: https://claude.ai/artifact/H1FrQvx38rVLnB6y3B9Km8. Status: todo, done, n
 | 23 | Tag manager needed? | done | Answer: no separate tag manager needed. The Tags page and right click create, rename, and delete. SOOTY's extra is merge, groups, and aliases; add merge if duplicate tags appear. |
 | 24 | Does SOOTY's duplicates use AI? | done | Answer: yes. SOOTY breakdown section 9 lists duplicates with AI, on a local SigLIP 2 model (about 1.5 GB). Nothing built. |
 | 25 | No Unsorted item | done | Hyve has no Unsorted entry. |
-| 26 | Remove back and next; search stays left | todo | |
-| 27 | No header; pictures scroll to the top; two floating bars | todo | |
-| 28 | Propose a look for the bars and show it | todo | |
-| 29 | Filters inside the right bar, second bar only if too long; icons | todo | |
-| 30 | Search input as tall as other inputs | todo | |
-| 31 | View popover like SOOTY: previews, sliders, Fill/Fit, sort, info pills, translucent | todo | |
-| 32 | Grid tile colour dots overlap | todo | |
-| 33 | List: table header, relative added date with tooltip | todo | |
-| 34 | Context menu: four square actions, larger | todo | |
-| 35 | Preview zoom-out limited to 1-2 wheel steps | todo | |
-| 36 | Animated empty states with tilted card stack, Trash too | todo | |
+| 26 | Remove back and next; search stays left | Done | Back and forward buttons removed; Alt+Left/Right still work. Search stays in the left bar. |
+| 27 | No header; pictures scroll to the top; two floating bars | Done | No header: the gallery reaches the top edge and scrolls under two floating bars. |
+| 28 | Propose a look for the bars and show it | Done | Look chosen: solid sidebar colour, 1px border, soft shadow. GPUI cannot blur behind an element. Waiting for your opinion. |
+| 29 | Filters inside the right bar, second bar only if too long; icons | Done | Filters sit in the right bar when it fits, else in a second floating row. Each has an icon; plus holds the rest. |
+| 30 | Search input as tall as other inputs | Done | Search is 32px, like other inputs. |
+| 31 | View popover like SOOTY: previews, sliders, Fill/Fit, sort, info pills, translucent | Done | Picture view picker, sliders with minus and plus, Fill/Fit, Sort by with direction, item info pills, translucent switch. |
+| 32 | Grid tile colour dots overlap | Done | Tile colour dots overlap. |
+| 33 | List: table header, relative added date with tooltip | Done | List has a column header; Added is relative with the full time in a tooltip. Tags and Rating columns show from 700px. |
+| 34 | Context menu: four square actions, larger | Done | Four square buttons, five-star rating row, then the list; 264px wide. Explorer is new (Ctrl+Shift+R). |
+| 35 | Preview zoom-out limited to 1-2 wheel steps | Done | Zoom out stops at 75% of fit, two wheel steps. |
+| 36 | Animated empty states with tilted card stack, Trash too | Done | Three tilted cards fall into place above one line of text, on every empty page. |
 | 37 | Inspector order like SOOTY | todo | |
 | 38 | Palette: overlapping circles, hex and percentage on hover | todo | |
 | 39 | Plain text and chips in one card; inputs on click | todo | |

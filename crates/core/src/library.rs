@@ -214,6 +214,7 @@ pub fn sample_item(id: ItemId, name: &str) -> Item {
         added_at: id.0,
         modified_at: id.0,
         opened_at: None,
+        rating: 0,
         deleted_at: None,
         folder_ids: Vec::new(),
         tag_ids: Vec::new(),

@@ -56,3 +56,18 @@ fn a_new_pick_replaces_the_color_the_picker_set_before(cx: &mut TestAppContext) 
     assert!(screen.act(cx, |window, _| window.try_find(("chip", 0u64)).is_some()));
     assert!(screen.act(cx, |window, _| window.try_find(("chip", 1u64)).is_none()), "one picked color");
 }
+
+#[gpui_kit::test]
+fn a_rating_given_in_the_menu_can_be_filtered(cx: &mut TestAppContext) {
+    let screen = Screen::new(cx, 12);
+    let id = screen.read(cx, |hyve| hyve.order()[0]);
+    screen.act(cx, |window, cx| window.right_click(("tile", id.0 as u64), cx));
+    screen.act(cx, |window, cx| window.click(("menu-star", 3u64), cx));
+    assert_eq!(screen.read(cx, |hyve| hyve.app().item(id).map(|item| item.rating)), Some(3));
+
+    screen.press(cx, "ctrl-shift-f");
+    screen.act(cx, |window, cx| window.click(("filter", 3u64), cx));
+    // Rows run from 5 stars down to "Not rated".
+    screen.act(cx, |window, cx| window.click(("menu-entry", 2u64), cx));
+    assert_eq!(screen.read(cx, |hyve| hyve.order().to_vec()), vec![id]);
+}

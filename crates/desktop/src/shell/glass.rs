@@ -70,7 +70,7 @@ impl Render for GlassView {
         let kind = self.popup;
         let content = self.hyve.update(cx, |hyve, cx| match kind {
             Popup::Menu(..) => hyve.menu_panel(true, window, cx),
-            Popup::View(_) => hyve.view_panel(true, cx),
+            Popup::View(_) => hyve.view_panel(true, window, cx),
         });
         let view = cx.entity();
         div()

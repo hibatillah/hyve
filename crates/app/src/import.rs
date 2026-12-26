@@ -198,6 +198,7 @@ impl App {
                     added_at: now,
                     modified_at: now,
                     opened_at: None,
+                    rating: 0,
                     deleted_at: None,
                     folder_ids: Vec::new(),
                     tag_ids: Vec::new(),

@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use gpui_kit::AppContext as _;
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window,
+    AnyElement, ClickEvent, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
+    SharedString, StatefulInteractiveElement, Styled, Window,
     base::TestSupportExt,
     component::input::{InputEvent, InputState},
     div,
@@ -23,7 +23,7 @@ use hyve_ui::{Tokens, icon, widgets};
 use crate::{
     Hyve,
     shell::menu::{Choice, Entry},
-    shell::{FILTER_BAR_HEIGHT, Metrics},
+    shell::{GAP, Metrics, TOOLBAR_HEIGHT, toolbar::floating_bar},
 };
 
 const COLORS: [u32; 18] = [
@@ -93,10 +93,11 @@ pub(crate) struct RangeNames {
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Category {
+pub(crate) enum Category {
     Color,
     Tags,
     Folders,
+    Rating,
     Format,
     Shape,
     Range(Field),
@@ -105,11 +106,10 @@ enum Category {
 }
 
 impl Category {
-    const ALL: [Category; 12] = [
-        Category::Color,
-        Category::Tags,
-        Category::Folders,
-        Category::Format,
+    /// Offered directly; the rest are behind the plus button.
+    const MAIN: [Category; 5] =
+        [Category::Color, Category::Tags, Category::Folders, Category::Rating, Category::Format];
+    const MORE: [Category; 8] = [
         Category::Shape,
         Category::Range(Field::Dimensions),
         Category::Range(Field::FileSize),
@@ -120,11 +120,30 @@ impl Category {
         Category::Link,
     ];
 
+    fn icon(self) -> &'static str {
+        match self {
+            Category::Color => "palette",
+            Category::Tags => "tag",
+            Category::Folders => "folder",
+            Category::Rating => "star",
+            Category::Format => "file-type",
+            Category::Shape => "shapes",
+            Category::Range(Field::Dimensions) => "ruler",
+            Category::Range(Field::FileSize) => "hard-drive",
+            Category::Range(Field::Added) => "calendar",
+            Category::Range(Field::Modified) => "clock",
+            Category::Range(Field::Taken) => "camera",
+            Category::Note => "sticky-note",
+            Category::Link => "link",
+        }
+    }
+
     fn title(self) -> &'static str {
         match self {
             Category::Color => "Color",
             Category::Tags => "Tags",
             Category::Folders => "Folders",
+            Category::Rating => "Rating",
             Category::Format => "Format",
             Category::Shape => "Shape",
             Category::Range(field) => field.title(),
@@ -236,6 +255,7 @@ impl Hyve {
             Choice::FilterFolder(folder) => toggle(&mut filter.folder_ids, folder),
             Choice::FilterFormat(format) => toggle(&mut filter.formats, format),
             Choice::FilterShape(shape) => toggle(&mut filter.shapes, shape),
+            Choice::FilterRating(rating) => toggle(&mut filter.ratings, rating),
             Choice::FilterColor(color) => {
                 toggle(&mut filter.colors, Rgb((color >> 16) as u8, (color >> 8) as u8, color as u8));
             }
@@ -300,6 +320,14 @@ impl Hyve {
                 .map(|folder| {
                     Entry::new(library.folder_path(folder.id), Choice::FilterFolder(folder.id))
                         .checked(filter.folder_ids.contains(&folder.id))
+                        .keep_open()
+                })
+                .collect(),
+            Category::Rating => [5u8, 4, 3, 2, 1, 0]
+                .into_iter()
+                .map(|rating| {
+                    Entry::new(rating_name(rating), Choice::FilterRating(rating))
+                        .checked(filter.ratings.contains(&rating))
                         .keep_open()
                 })
                 .collect(),
@@ -389,6 +417,9 @@ impl Hyve {
         for shape in &filter.shapes {
             chips.push((shape.label().into(), None, Some(Choice::FilterShape(*shape))));
         }
+        for rating in &filter.ratings {
+            chips.push((rating_name(*rating).into(), None, Some(Choice::FilterRating(*rating))));
+        }
         for (field, name) in &self.range_names.names {
             chips.push((
                 format!("{}: {name}", field.title()).into(),
@@ -408,29 +439,64 @@ impl Hyve {
         chips
     }
 
-    pub(crate) fn render_filter_bar(&mut self, metrics: &Metrics, cx: &mut Context<Self>) -> AnyElement {
+    /// The filter buttons, for the right toolbar or for their own row.
+    pub(crate) fn filter_buttons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let tokens = Tokens::get(cx);
-        let buttons = Category::ALL.into_iter().enumerate().map(|(index, category)| {
+        let mut buttons: Vec<AnyElement> = Vec::new();
+        buttons.extend(Category::MAIN.into_iter().enumerate().map(|(index, category)| {
             div()
                 .id(("filter", index))
-                .h(px(24.0))
+                .h(px(hyve_ui::size::CONTROL))
                 .flex_none()
                 .flex()
                 .items_center()
+                .gap(px(6.0))
                 .px(px(8.0))
                 .rounded(tokens.control_radius)
                 .hover(|style| style.bg(tokens.hover))
-                .text_color(tokens.muted)
                 .aria_label(category.title())
+                .child(icon(category.icon(), 14.0).text_color(tokens.muted))
                 .child(category.title())
                 .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                     this.open_checklist(event.position(), move |this| this.category_entries(category), cx);
                 }))
                 .test_support()
-        });
-        let chips = self.chips();
+                .into_any_element()
+        }));
+        buttons.insert(
+            1,
+            ColorPicker::new(&self.color_picker)
+                .icon(icon("pipette", 14.0))
+                .accessibility_label("Pick a color")
+                .into_any_element(),
+        );
+        buttons.push(
+            widgets::icon_button("filter-more", "plus", "More filters", false, cx)
+                .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                    let entries = Category::MORE
+                        .into_iter()
+                        .map(|category| {
+                            Entry::new(category.title(), Choice::FilterCategory(category)).icon(category.icon())
+                        })
+                        .collect();
+                    this.open_menu(event.position(), entries, cx);
+                }))
+                .test_support()
+                .into_any_element(),
+        );
+        buttons
+    }
+
+    pub(crate) fn open_filter(&mut self, position: Point<Pixels>, category: Category, cx: &mut Context<Self>) {
+        self.open_checklist(position, move |this| this.category_entries(category), cx);
+    }
+
+    /// The second floating row: filters that do not fit the toolbar, and the active ones as chips.
+    pub(crate) fn render_filter_bar(&mut self, metrics: &Metrics, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = Tokens::get(cx);
+        let buttons = if metrics.filters_inline { Vec::new() } else { self.filter_buttons(cx) };
         let narrowed = self.browse.is_narrowed();
-        let chips = chips.into_iter().enumerate().map(|(index, (label, color, choice))| {
+        let chips = self.chips().into_iter().enumerate().map(|(index, (label, color, choice))| {
             widgets::chip(("chip", index), label, cx)
                 .when_some(color, |chip, color| {
                     chip.child(
@@ -448,14 +514,9 @@ impl Hyve {
                 .test_support()
         });
 
-        div()
+        let row = floating_bar(&tokens)
             .id("filter-bar")
-            .w(px(metrics.content.width))
-            .h(px(FILTER_BAR_HEIGHT))
-            .flex()
-            .items_center()
-            .gap(px(2.0))
-            .px(px(12.0))
+            .max_w_full()
             .overflow_x_scroll()
             .children(chips)
             .when(narrowed, |bar| {
@@ -471,8 +532,24 @@ impl Hyve {
                         .test_support(),
                 )
             })
-            .child(ColorPicker::new(&self.color_picker).icon(icon("pipette", 13.0)).accessibility_label("Pick a color"))
-            .children(buttons)
+            .children(buttons);
+        div()
+            .absolute()
+            .left_0()
+            .top(px(GAP * 2.0 + TOOLBAR_HEIGHT))
+            .w(px(metrics.content.width))
+            .flex()
+            .justify_end()
+            .px(px(GAP))
+            .child(row)
             .into_any_element()
+    }
+}
+
+fn rating_name(rating: u8) -> String {
+    match rating {
+        0 => "Not rated".into(),
+        1 => "1 star".into(),
+        rating => format!("{rating} stars"),
     }
 }

@@ -92,6 +92,11 @@ impl Hyve {
                     self.open_item(id, window, cx);
                 }
             }
+            ShowInExplorer => {
+                if let Some(id) = cursor {
+                    self.show_in_explorer(id, cx);
+                }
+            }
             OpenWithDefaultApp => {
                 if let Some(id) = cursor {
                     self.open_external(id, cx);
@@ -262,6 +267,20 @@ impl Hyve {
             log::error!(target: "hyve", "could not note the opening: {error:#}");
         }
         self.refresh_stats();
+    }
+
+    fn show_in_explorer(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        let job = match self.app.readable_copy_job(id) {
+            Ok(job) => job,
+            Err(error) => return self.failed(&error, cx),
+        };
+        let task = cx.background_spawn(async move { hyve_platform::shell::show_in_explorer(&job()?) });
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = task.await {
+                let _ = this.update(cx, |this, cx| this.failed(&error, cx));
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn open_external(&mut self, id: ItemId, cx: &mut Context<Self>) {

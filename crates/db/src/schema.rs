@@ -2,7 +2,8 @@ use anyhow::{Result, bail};
 use rusqlite::Connection;
 
 /// Append a new script to change the schema; never edit one that shipped.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE item (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
@@ -65,7 +66,9 @@ const MIGRATIONS: &[&str] = &["
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );
-"];
+",
+    "ALTER TABLE item ADD COLUMN rating INTEGER NOT NULL DEFAULT 0;",
+];
 
 pub const SCHEMA_VERSION: usize = MIGRATIONS.len();
 

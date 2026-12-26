@@ -66,14 +66,6 @@ impl Browse {
         true
     }
 
-    pub fn can_go_back(&self) -> bool {
-        !self.back.is_empty()
-    }
-
-    pub fn can_go_forward(&self) -> bool {
-        !self.forward.is_empty()
-    }
-
     /// True when search, a filter, or a similar-colors picture narrows the list.
     pub fn is_narrowed(&self) -> bool {
         !self.text.trim().is_empty() || !self.filter.is_empty() || self.similar.is_some()
@@ -132,7 +124,7 @@ mod tests {
         assert!(browse.forward() && browse.view() == Some(View::Folder(FolderId(1))));
         browse.back();
         browse.go(Page::Items(View::Inbox));
-        assert!(!browse.can_go_forward());
+        assert!(!browse.forward());
     }
 
     #[test]
