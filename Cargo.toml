@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/desktop"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+hyve-api = { path = "crates/api" }
+hyve-app = { path = "crates/app" }
+hyve-core = { path = "crates/core" }
+hyve-db = { path = "crates/db" }
+hyve-layout = { path = "crates/layout" }
+hyve-media = { path = "crates/media" }
+hyve-platform = { path = "crates/platform" }
+hyve-player = { path = "crates/player" }
+hyve-storage = { path = "crates/storage" }
+hyve-ui = { path = "crates/ui" }
+# GPUI Kit moves fast, so it stays pinned.
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets"] }
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
