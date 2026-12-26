@@ -1,0 +1,17 @@
+[package]
+name = "hyve-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+log = "0.4"
+serde_json = "1"
+ureq = "3.6.0"
+hyve-core.workspace = true
+hyve-db.workspace = true
+hyve-media.workspace = true
+hyve-platform.workspace = true
+hyve-storage.workspace = true

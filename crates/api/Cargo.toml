@@ -1,0 +1,21 @@
+[package]
+name = "hyve-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+getrandom = "0.3"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny_http = "0.12"
+hyve-app.workspace = true
+hyve-core.workspace = true
+hyve-platform.workspace = true
+
+[dev-dependencies]
+ureq = "3.6.0"
+hyve-media.workspace = true
