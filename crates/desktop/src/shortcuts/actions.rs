@@ -26,9 +26,9 @@ impl Hyve {
             ViewGrid => self.set_view_mode(ViewMode::Grid, cx),
             ViewMasonry => self.set_view_mode(ViewMode::Masonry, cx),
             ViewList => self.set_view_mode(ViewMode::List, cx),
-            Larger => self.set_size(self.app.settings().size + SIZE_STEP, window, cx),
-            Smaller => self.set_size(self.app.settings().size - SIZE_STEP, window, cx),
-            DefaultSize => self.set_size(SIZE_DEFAULT, window, cx),
+            Larger => self.set_size(self.app.settings().size + SIZE_STEP, cx),
+            Smaller => self.set_size(self.app.settings().size - SIZE_STEP, cx),
+            DefaultSize => self.set_size(SIZE_DEFAULT, cx),
             ViewMenu => self.toggle_view_menu(window, cx),
             LeftSidebar => {
                 self.save(cx, |settings| settings.left_sidebar_visible = !settings.left_sidebar_visible);
@@ -224,9 +224,8 @@ impl Hyve {
         cx.notify();
     }
 
-    fn set_size(&mut self, size: f32, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_size(&mut self, size: f32, cx: &mut Context<Self>) {
         self.save(cx, |settings| settings.size = size);
-        self.sync_view_menu(window, cx);
         cx.notify();
     }
 

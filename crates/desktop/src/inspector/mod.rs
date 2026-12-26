@@ -179,7 +179,7 @@ impl Hyve {
             .flex_col()
             .flex_none()
             .gap(px(5.0))
-            .child(div().text_size(px(11.0)).text_color(tokens.muted).child(title))
+            .child(div().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(title))
     }
 
     fn info_row(label: &'static str, value: String, tokens: &Tokens) -> gpui_kit::Div {
@@ -187,7 +187,7 @@ impl Hyve {
             .flex()
             .justify_between()
             .gap(px(8.0))
-            .text_size(px(12.0))
+            .text_size(px(hyve_ui::size::TEXT_SMALL))
             .child(div().text_color(tokens.muted).child(label))
             .child(div().min_w_0().truncate().child(value))
     }

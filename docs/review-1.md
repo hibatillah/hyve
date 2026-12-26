@@ -8,12 +8,12 @@ Source: https://claude.ai/artifact/H1FrQvx38rVLnB6y3B9Km8. Status: todo, done, n
 | 2 | Context menu and view popover truly blur what is behind | done | Real acrylic blur: each popup is its own window. Elements inside the main window cannot blur |
 | 3 | Light theme: same background behind sidebar and content | done | Both solid; sidebars no longer show the desktop through |
 | 4 | Preview overlay always black | done | Solid black; the blurred copy of the picture is gone |
-| 5 | SOOTY sidebar sizes, through the design system | todo | |
-| 6 | Follows the Hibatillah design system | todo | |
-| 7 | Shared components; one custom slider | todo | |
-| 8 | Better icons; sidebar icons filled and softly shaded | todo | |
-| 9 | Scrollbar hidden unless pointer is on its strip | todo | |
-| 10 | New app logo (masonry) | todo | |
+| 5 | SOOTY sidebar sizes, through the design system | done | Rows and controls 32 px, text 14 px, icons 16 px, from `crates/ui/src/size.rs`. Matches SOOTY at 125% scale. |
+| 6 | Follows the Hibatillah design system | done | Geist embedded, neutral palette, blue-600 accent, radius 14/10/6, 32 px controls. The design only partly followed Hibatillah (zinc, not neutral). Two kept differences: icon buttons stay without fill as in SOOTY; light muted text is neutral-600 because neutral-500 is under 4.5:1 on the content background. |
+| 7 | Shared components; one custom slider | done | Shared `Slider`, `segmented`/`segment`, `switch`; used by the view popover, settings and video controls. |
+| 8 | Better icons; sidebar icons filled and softly shaded | done | Own filled two-tone icons for sidebar, filter, date, settings. |
+| 9 | Scrollbar hidden unless pointer is on its strip | done | Hidden until the pointer is on its 14 px strip or dragging. Checked with driver screenshots. |
+| 10 | New app logo (masonry) | done | Close crop of a masonry grid; app, installer and extension icons redrawn. |
 | 11 | Left sidebar collapses like the right | todo | |
 | 12 | Sidebars slide in from their window edge | todo | |
 | 13 | Both sidebars: right one's current minimum width | todo | |

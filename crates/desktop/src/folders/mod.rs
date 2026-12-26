@@ -153,8 +153,14 @@ impl Hyve {
                     .bg(tokens.popover.alpha_scaled(0.93))
                     .border_1()
                     .border_color(tokens.border)
-                    .child(div().truncate().text_size(px(14.0)).child(name))
-                    .child(div().truncate().text_size(px(12.0)).text_color(tokens.muted).child(detail)),
+                    .child(div().truncate().text_size(px(hyve_ui::size::TEXT)).child(name))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(hyve_ui::size::TEXT_SMALL))
+                            .text_color(tokens.muted)
+                            .child(detail),
+                    ),
             )
             .on_click(cx.listener(move |this, _, _, cx| this.go(Page::Items(View::Folder(folder)), cx)))
             .on_mouse_down(

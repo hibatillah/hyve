@@ -61,13 +61,15 @@ impl Hyve {
             .child(field("Version", "", div().flex_none().child(env!("CARGO_PKG_VERSION")), &tokens))
             .child(field("Updates", "", div().flex().gap(px(8.0)).child(check).child(releases), &tokens))
             .when_some(answer, |page, answer| {
-                page.child(div().py(px(6.0)).text_size(px(12.0)).text_color(tokens.muted).child(answer))
+                page.child(
+                    div().py(px(6.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(answer),
+                )
             })
             .child(field("Logs", "For reporting a problem.", logs, &tokens))
             .child(
                 div()
                     .pt(px(12.0))
-                    .text_size(px(12.0))
+                    .text_size(px(hyve_ui::size::TEXT_SMALL))
                     .text_color(tokens.muted)
                     .child("© Hibatillah Hasanin. Built with GPUI and GPUI Kit (Apache-2.0), Lucide icons (ISC)."),
             )

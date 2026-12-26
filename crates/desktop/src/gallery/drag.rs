@@ -80,7 +80,7 @@ fn stack(images: &[Arc<RenderImage>], count: usize, side: f32, tokens: &Tokens) 
                 .rounded_full()
                 .bg(tokens.accent)
                 .text_color(hyve_ui::theme::on_accent(tokens.accent))
-                .text_size(px(12.0))
+                .text_size(px(hyve_ui::size::TEXT_SMALL))
                 .child(count.to_string()),
         );
     }

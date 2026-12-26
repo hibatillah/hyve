@@ -76,3 +76,5 @@ Phase 0, release build without the driver, 5,000 items, 1920×1080 panel running
 | A post without a picture or video is not saved | Saving its text alone | Every item in Hyve is a file | `extension/x-content.js` |
 | Right click on a page saves a picture of the visible part; on a link, its file or preview image | Saving web pages | Hyve keeps pictures and videos | `saveTarget` in `extension/background.js` |
 | Instagram, TikTok, and Threads use the right-click panel, with the link of the post around the picture | A save button on each site | One path that needs no knowledge of each site's markup | `describe` in `extension/content.js` |
+| Embed Geist and Hyve's own filled icons in `hyve-ui` | Segoe UI and Lucide outlines | The design system names Geist, and outline icons looked weak. Geist is OFL; its license is beside the files. | `crates/ui/assets`, `crates/ui/src/assets.rs` |
+| Own `Slider` element | GPUI Kit's slider | One look for size, spacing, video position and volume. | `crates/ui/src/slider.rs` |

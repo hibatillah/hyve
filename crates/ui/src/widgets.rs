@@ -6,7 +6,7 @@ use gpui_kit::{
     component::Icon, div, img, px,
 };
 
-use crate::{Tokens, motion};
+use crate::{Tokens, motion, size as sizes};
 
 /// A Lucide icon by name, such as `folder` or `trash-2`. It takes the surrounding text color.
 pub fn icon(name: &str, size: f32) -> Icon {
@@ -40,7 +40,7 @@ pub fn icon_button(
     let tokens = Tokens::get(cx);
     div()
         .id(id)
-        .size(px(28.0))
+        .size(px(sizes::CONTROL))
         .flex()
         .flex_none()
         .items_center()
@@ -49,7 +49,7 @@ pub fn icon_button(
         .text_color(if active { tokens.accent } else { tokens.foreground })
         .hover(|style| style.bg(tokens.hover))
         .aria_label(label.into())
-        .child(icon(name, 15.0))
+        .child(icon(name, sizes::ICON))
 }
 
 /// A row in a sidebar or menu: icon, text, and a count or key on the right.
@@ -57,7 +57,7 @@ pub fn row(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stateful<Div> 
     let tokens = Tokens::get(cx);
     div()
         .id(id)
-        .h(px(28.0))
+        .h(px(sizes::CONTROL))
         .w_full()
         .flex()
         .flex_none()
@@ -76,18 +76,18 @@ pub fn chip(id: impl Into<ElementId>, text: impl Into<SharedString>, cx: &App) -
     let text = text.into();
     div()
         .id(id)
-        .h(px(22.0))
+        .h(px(sizes::CHIP))
         .max_w_full()
         .flex()
         .flex_none()
         .items_center()
         .gap(px(4.0))
         .px(px(8.0))
-        .rounded(if tokens.control_radius > px(0.0) { px(11.0) } else { px(0.0) })
+        .rounded(tokens.chip_radius)
         .border_1()
         .border_color(tokens.border)
         .bg(tokens.floating)
-        .text_size(px(12.0))
+        .text_size(px(sizes::TEXT_SMALL))
         .aria_label(text.clone())
         .child(div().truncate().child(text))
 }
@@ -96,11 +96,11 @@ pub fn chip(id: impl Into<ElementId>, text: impl Into<SharedString>, cx: &App) -
 pub fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .px(px(8.0))
-        .h(px(24.0))
+        .h(px(sizes::CHIP))
         .flex()
         .flex_none()
         .items_center()
-        .text_size(px(11.0))
+        .text_size(px(sizes::TEXT_SMALL))
         .text_color(Tokens::get(cx).muted)
         .child(text.into())
 }
@@ -111,7 +111,7 @@ pub fn button(id: impl Into<ElementId>, text: impl Into<SharedString>, primary: 
     let text = text.into();
     div()
         .id(id)
-        .h(px(28.0))
+        .h(px(sizes::CONTROL))
         .flex()
         .flex_none()
         .items_center()
@@ -133,6 +133,51 @@ pub fn button(id: impl Into<ElementId>, text: impl Into<SharedString>, primary: 
             |button| button.bg(tokens.surface).border_color(tokens.border).hover(|style| style.bg(tokens.hover)),
         )
         .child(text)
+}
+
+/// The frame of a segmented control; fill it with `segment`s.
+pub fn segmented(cx: &App) -> Div {
+    let tokens = Tokens::get(cx);
+    div().flex().gap(px(2.0)).p(px(2.0)).rounded(tokens.control_radius).bg(tokens.hover)
+}
+
+/// One choice in a segmented control, or one toggle beside others.
+pub fn segment(id: impl Into<ElementId>, text: impl Into<SharedString>, active: bool, cx: &App) -> Stateful<Div> {
+    let tokens = Tokens::get(cx);
+    let text = text.into();
+    div()
+        .id(id)
+        .h(px(sizes::CONTROL - 4.0))
+        .px(px(10.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(tokens.chip_radius)
+        .when_else(
+            active,
+            |segment| segment.bg(tokens.selected),
+            |segment| segment.text_color(tokens.muted).hover(|style| style.bg(tokens.hover)),
+        )
+        .aria_label(text.clone())
+        .child(text)
+}
+
+/// An on/off switch; the caller adds the click.
+pub fn switch(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, cx: &App) -> Stateful<Div> {
+    let tokens = Tokens::get(cx);
+    div()
+        .id(id)
+        .w(px(36.0))
+        .h(px(20.0))
+        .flex()
+        .flex_none()
+        .items_center()
+        .px(px(2.0))
+        .rounded_full()
+        .bg(if on { tokens.accent } else { tokens.border_strong })
+        .when_else(on, |track| track.justify_end(), |track| track)
+        .aria_label(label.into())
+        .child(div().size(px(16.0)).rounded_full().bg(gpui_kit::white()))
 }
 
 /// Lets tests and the driver find an element by its id and label.

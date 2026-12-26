@@ -344,7 +344,7 @@ impl Hyve {
                             .rounded(tokens.panel_radius)
                             .bg(tokens.popover)
                             .shadow_lg()
-                            .text_size(px(14.0))
+                            .text_size(px(hyve_ui::size::TEXT))
                             .child(icon(name, 16.0))
                             .child(text),
                     ),

@@ -49,7 +49,7 @@ impl Hyve {
             .child(field("Open at login", "Starts in the background when you sign in to Windows.", login, &tokens))
             .child(field("Close button", "In the tray, the browser extension can still save to Hyve.", close, &tokens))
             .child(field("Browser extension", "Paste the code into the extension's options.", pairing, &tokens))
-            .child(div().py(px(6.0)).text_size(px(12.0)).text_color(tokens.muted).child(status))
+            .child(div().py(px(6.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(status))
             .into_any_element()
     }
 }

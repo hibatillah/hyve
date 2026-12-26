@@ -3786,10 +3786,12 @@ dependencies = [
 name = "hyve-ui"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "chrono",
  "gpui-kit",
  "hyve-core",
  "image",
+ "log",
 ]
 
 [[package]]

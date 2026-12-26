@@ -1,16 +1,9 @@
 //! The row above the gallery, and the View popover with its sliders.
 
 use gpui_kit::{
-    AnyElement, AppContext, ClickEvent, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, Point, StatefulInteractiveElement, Styled, Subscription, Window, WindowControlArea, anchored,
-    base::TestSupportExt,
-    component::{
-        input::Input,
-        slider::{Slider, SliderEvent, SliderState},
-    },
-    deferred, div,
-    prelude::FluentBuilder,
-    px,
+    AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point,
+    StatefulInteractiveElement, Styled, Window, WindowControlArea, anchored, base::TestSupportExt,
+    component::input::Input, deferred, div, prelude::FluentBuilder, px,
 };
 use hyve_core::{
     SortKey, View,
@@ -30,9 +23,6 @@ use crate::{
 
 pub(crate) struct ViewMenu {
     pub(super) position: Point<Pixels>,
-    size: Entity<SliderState>,
-    spacing: Entity<SliderState>,
-    _subscriptions: [Subscription; 2],
 }
 
 impl Hyve {
@@ -111,17 +101,22 @@ impl Hyve {
                     .on_click(cx.listener(|this, _, window, cx| this.run(Command::Forward, window, cx)))
                     .test_support(),
             )
-            .child(div().flex_none().max_w(px(220.0)).truncate().text_size(px(14.0)).child(self.title()))
+            .child(div().flex_none().max_w(px(220.0)).truncate().text_size(px(hyve_ui::size::TEXT)).child(self.title()))
             .when_some(count, |bar, count| {
-                bar.child(div().flex_none().ml(px(6.0)).text_color(tokens.muted).text_size(px(12.0)).child(
-                    if selected > 1 {
-                        format!("{selected} of {count} selected")
-                    } else if count == 1 {
-                        "1 item".into()
-                    } else {
-                        format!("{count} items")
-                    },
-                ))
+                bar.child(
+                    div()
+                        .flex_none()
+                        .ml(px(6.0))
+                        .text_color(tokens.muted)
+                        .text_size(px(hyve_ui::size::TEXT_SMALL))
+                        .child(if selected > 1 {
+                            format!("{selected} of {count} selected")
+                        } else if count == 1 {
+                            "1 item".into()
+                        } else {
+                            format!("{count} items")
+                        }),
+                )
             })
             // Empty space moves the window.
             .child(div().flex_1().h_full().min_w(px(16.0)).window_control_area(WindowControlArea::Drag))
@@ -184,38 +179,10 @@ impl Hyve {
             cx.notify();
             return;
         }
-        let settings = self.app.settings();
-        let (size_now, spacing_now) = (settings.size, settings.spacing);
-        let size = cx.new(|_| SliderState::new().min(SIZE_MINIMUM).max(SIZE_MAXIMUM).step(4.0).default_value(size_now));
-        let spacing = cx.new(|_| SliderState::new().min(0.0).max(SPACING_MAXIMUM).step(1.0).default_value(spacing_now));
-        let subscriptions = [
-            cx.subscribe(&size, |this, _, event: &SliderEvent, cx| {
-                let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
-                let value = value.start();
-                this.save(cx, |settings| settings.size = value);
-                cx.notify();
-            }),
-            cx.subscribe(&spacing, |this, _, event: &SliderEvent, cx| {
-                let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
-                let value = value.start();
-                this.save(cx, |settings| settings.spacing = value);
-                cx.notify();
-            }),
-        ];
         let metrics = self.metrics(window);
         let position = gpui_kit::point(px(metrics.content.right() - 290.0), px(TOOLBAR_HEIGHT));
-        self.view_menu = Some(ViewMenu { position, size, spacing, _subscriptions: subscriptions });
+        self.view_menu = Some(ViewMenu { position });
         cx.notify();
-    }
-
-    /// Keeps the sliders in step when the size changes by key or wheel.
-    pub(crate) fn sync_view_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let settings = self.app.settings();
-        let (size, spacing) = (settings.size, settings.spacing);
-        if let Some(menu) = &self.view_menu {
-            menu.size.update(cx, |state, cx| state.set_value(size, window, cx));
-            menu.spacing.update(cx, |state, cx| state.set_value(spacing, window, cx));
-        }
     }
 
     pub(crate) fn render_view_menu(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -233,33 +200,23 @@ impl Hyve {
 
     /// The popover's controls, for either window. In its own window the window draws the frame.
     pub(crate) fn view_panel(&mut self, glass: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let menu = self.view_menu.as_ref()?;
+        self.view_menu.as_ref()?;
         let tokens = Tokens::get(cx);
         let tokens = if glass { tokens.on_glass() } else { tokens };
         let settings = self.app.settings().clone();
-        let choice = |id: &'static str, label: &'static str, active: bool| {
-            div()
-                .id(id)
-                .flex_1()
-                .h(px(26.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(tokens.control_radius)
-                .when(active, |choice| choice.bg(tokens.selected))
-                .when(!active, |choice| choice.hover(|style| style.bg(tokens.hover)))
-                .aria_label(label)
-                .child(label)
+        // Segments share their row evenly.
+        let choice = |id: &'static str, label: &'static str, active: bool, cx: &mut Context<Self>| {
+            widgets::segment(id, label, active, cx).flex_1()
         };
         let mode_choice = |id, label, mode: ViewMode, command: Command, cx: &mut Context<Self>| {
-            choice(id, label, settings.view_mode == mode)
+            choice(id, label, settings.view_mode == mode, cx)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.in_main(window, cx, move |this, window, cx| this.run(command, window, cx));
                 }))
                 .test_support()
         };
         let fit_choice = |id, label, fit: ImageFit, cx: &mut Context<Self>| {
-            choice(id, label, settings.image_fit == fit)
+            choice(id, label, settings.image_fit == fit, cx)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.save(cx, |settings| settings.image_fit = fit);
                     cx.notify();
@@ -268,22 +225,37 @@ impl Hyve {
         };
         let info = settings.item_info;
         let info_choice = |id, label, active: bool, set: fn(&mut hyve_core::Settings), cx: &mut Context<Self>| {
-            choice(id, label, active)
+            choice(id, label, active, cx)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.save(cx, set);
                     cx.notify();
                 }))
                 .test_support()
         };
-        let slider = |label: &'static str, state: &Entity<SliderState>| {
+        let this = cx.entity();
+        let slider = |id: &'static str,
+                      label: &'static str,
+                      value: f32,
+                      minimum: f32,
+                      maximum: f32,
+                      step: f32,
+                      set: fn(&mut hyve_core::Settings, f32)| {
+            let this = this.clone();
+            let part = (value - minimum) / (maximum - minimum);
+            let control = hyve_ui::Slider::new(id, label, part, move |part, _, cx| {
+                let value = ((minimum + part * (maximum - minimum)) / step).round() * step;
+                this.update(cx, |this, cx| {
+                    this.save(cx, |settings| set(settings, value));
+                    cx.notify();
+                });
+            });
             div()
                 .flex()
                 .items_center()
                 .gap(px(10.0))
-                .child(div().w(px(54.0)).flex_none().text_color(tokens.muted).child(label))
-                .child(div().flex_1().child(Slider::new(state)))
+                .child(div().w(px(58.0)).flex_none().text_color(tokens.muted).child(label))
+                .child(div().flex_1().child(control))
         };
-        let segmented = || div().flex().gap(px(2.0));
 
         let panel = div()
             .id("view-menu")
@@ -303,24 +275,26 @@ impl Hyve {
                 cx.notify();
             }))
             .child(
-                segmented()
+                widgets::segmented(cx)
                     .child(mode_choice("mode-grid", "Grid", ViewMode::Grid, Command::ViewGrid, cx))
                     .child(mode_choice("mode-masonry", "Masonry", ViewMode::Masonry, Command::ViewMasonry, cx))
                     .child(mode_choice("mode-list", "List", ViewMode::List, Command::ViewList, cx)),
             )
-            .child(slider("Size", &menu.size))
-            .child(slider("Spacing", &menu.spacing))
+            .child(slider("view-size", "Size", settings.size, SIZE_MINIMUM, SIZE_MAXIMUM, 4.0, |s, v| s.size = v))
+            .child(slider("view-spacing", "Spacing", settings.spacing, 0.0, SPACING_MAXIMUM, 1.0, |s, v| s.spacing = v))
             .when(settings.view_mode == ViewMode::Grid, |panel| {
-                panel.child(segmented().child(fit_choice("fit-fill", "Fill", ImageFit::Fill, cx)).child(fit_choice(
-                    "fit-fit",
-                    "Fit",
-                    ImageFit::Fit,
-                    cx,
-                )))
+                panel.child(
+                    widgets::segmented(cx).child(fit_choice("fit-fill", "Fill", ImageFit::Fill, cx)).child(fit_choice(
+                        "fit-fit",
+                        "Fit",
+                        ImageFit::Fit,
+                        cx,
+                    )),
+                )
             })
             .child(widgets::heading("Item info", cx))
             .child(
-                segmented()
+                widgets::segmented(cx)
                     .child(info_choice("info-name", "Name", info.name, |s| s.item_info.name = !s.item_info.name, cx))
                     .child(info_choice("info-tags", "Tags", info.tags, |s| s.item_info.tags = !s.item_info.tags, cx))
                     .child(info_choice(

@@ -112,7 +112,13 @@ impl Hyve {
             .child(icon(name, 14.0).text_color(tokens.muted))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(count.filter(|count| *count > 0), |row, count| {
-                row.child(div().flex_none().text_size(px(11.0)).text_color(tokens.muted).child(count.to_string()))
+                row.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(hyve_ui::size::TEXT_SMALL))
+                        .text_color(tokens.muted)
+                        .child(count.to_string()),
+                )
             })
             .on_click(cx.listener(move |this, _, _, cx| this.go(Page::Items(view), cx)))
     }
@@ -149,7 +155,13 @@ impl Hyve {
             .child(icon("folder", 14.0).text_color(tokens.muted))
             .child(div().flex_1().min_w_0().truncate().child(name))
             .when(count > 0, |row| {
-                row.child(div().flex_none().text_size(px(11.0)).text_color(tokens.muted).child(count.to_string()))
+                row.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(hyve_ui::size::TEXT_SMALL))
+                        .text_color(tokens.muted)
+                        .child(count.to_string()),
+                )
             })
             .on_click(cx.listener(move |this, _, _, cx| this.go(Page::Items(view), cx)))
             .on_mouse_down(
@@ -248,7 +260,7 @@ impl Hyve {
                 .items_center()
                 .justify_between()
                 .px(px(8.0))
-                .text_size(px(11.0))
+                .text_size(px(hyve_ui::size::TEXT_SMALL))
                 .text_color(tokens.muted)
                 .aria_label(label)
         };

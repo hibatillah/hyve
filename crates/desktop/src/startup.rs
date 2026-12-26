@@ -80,8 +80,9 @@ pub fn run(options: Options) -> Result<()> {
     if let Some(count) = options.sample {
         hyve_app::sample::populate(&mut app, count, 640)?;
     }
-    gpui_kit::application().with_assets(gpui_kit::assets::AllAssets).run(move |cx: &mut Gpui| {
+    gpui_kit::application().with_assets(hyve_ui::Assets).run(move |cx: &mut Gpui| {
         gpui_kit::init(cx);
+        hyve_ui::assets::load_fonts(cx);
         open(app, options, control.signals, cx);
     });
     Ok(())

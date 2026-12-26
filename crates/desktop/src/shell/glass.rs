@@ -6,7 +6,7 @@ use std::time::Instant;
 use gpui_kit::{
     AnyWindowHandle, App as Gpui, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Pixels, Point,
     Render, Styled, Subscription, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions, component::Theme, div, point, px, size,
+    WindowOptions, div, point, px, size,
 };
 use hyve_platform::popup;
 use hyve_ui::Tokens;
@@ -78,8 +78,8 @@ impl Render for GlassView {
             .flex()
             .flex_col()
             .items_start()
-            .font_family(Theme::global(cx).font_family.clone())
-            .text_size(px(13.0))
+            .font_family(hyve_ui::size::FONT)
+            .text_size(px(hyve_ui::size::TEXT))
             .text_color(tokens.foreground)
             .bg(tokens.glass)
             .child(

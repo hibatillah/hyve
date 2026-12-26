@@ -337,5 +337,11 @@ impl Hyve {
 }
 
 fn column(text: String, width: f32, tokens: &Tokens) -> gpui_kit::Div {
-    div().w(px(width)).flex_none().truncate().text_size(px(12.0)).text_color(tokens.muted).child(text)
+    div()
+        .w(px(width))
+        .flex_none()
+        .truncate()
+        .text_size(px(hyve_ui::size::TEXT_SMALL))
+        .text_color(tokens.muted)
+        .child(text)
 }

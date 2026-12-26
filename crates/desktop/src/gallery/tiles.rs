@@ -26,7 +26,7 @@ fn badge(text: String, tokens: &Tokens) -> gpui_kit::Div {
         .rounded(tokens.control_radius.min(px(5.0)))
         .bg(gpui_kit::rgba(0x000000a6))
         .text_color(gpui_kit::rgb(0xffffff))
-        .text_size(px(11.0))
+        .text_size(px(hyve_ui::size::TEXT_SMALL))
         .child(text)
 }
 
@@ -64,24 +64,39 @@ impl Hyve {
         let thumb = (height * height / (height + maximum)).max(32.0);
         let top = self.gallery.scroll.clamp(0.0, maximum) / maximum * (height - thumb);
         let tokens = Tokens::get(cx);
+        let held = self.gallery.scrollbar_grab.is_some();
+        // A strip along the right edge; the thumb shows only while the pointer is on it or dragging it.
         Some(
             div()
-                .id("scrollbar")
+                .id("scrollbar-strip")
+                .group("scrollbar")
                 .absolute()
-                .right(px(3.0))
-                .top(px(top))
-                .w(px(8.0))
-                .h(px(thumb))
-                .rounded_full()
-                .bg(tokens.selected)
-                .hover(|style| style.bg(tokens.border_strong))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        this.gallery.scrollbar_grab = Some(f32::from(event.position.y) - this.gallery.origin.1 - top);
-                        cx.stop_propagation();
-                    }),
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(14.0))
+                .child(
+                    div()
+                        .id("scrollbar")
+                        .absolute()
+                        .right(px(3.0))
+                        .top(px(top))
+                        .w(px(8.0))
+                        .h(px(thumb))
+                        .rounded_full()
+                        .bg(tokens.border_strong)
+                        .opacity(if held { 1.0 } else { 0.0 })
+                        .group_hover("scrollbar", |style| style.opacity(1.0))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                                let grab = f32::from(event.position.y) - this.gallery.origin.1 - top;
+                                this.gallery.scrollbar_grab = Some(grab);
+                                cx.stop_propagation();
+                            }),
+                        ),
                 )
+                .test_support()
                 .into_any_element(),
         )
     }
@@ -217,7 +232,7 @@ impl Hyve {
                         .h(px(18.0))
                         .flex_none()
                         .truncate()
-                        .text_size(px(11.0))
+                        .text_size(px(hyve_ui::size::TEXT_SMALL))
                         .text_color(tokens.muted)
                         .child(tags.join(" · ")),
                 );

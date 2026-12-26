@@ -44,13 +44,14 @@ pub struct Tokens {
     pub panel_radius: Pixels,
     pub control_radius: Pixels,
     pub tile_radius: Pixels,
+    pub chip_radius: Pixels,
 }
 
 impl Global for Tokens {}
 
 fn accent_value(accent: Accent, dark: bool) -> u32 {
     let (light, night) = match accent {
-        Accent::Blue => (0x2563eb, 0x3b82f6),
+        Accent::Blue => (0x155dfc, 0x51a2ff),
         Accent::Violet => (0x7c3aed, 0x8b5cf6),
         Accent::Pink => (0xdb2777, 0xec4899),
         Accent::Red => (0xdc2626, 0xef4444),
@@ -93,10 +94,11 @@ pub fn over(top: Rgba, below: Rgba) -> Rgba {
 impl Tokens {
     pub fn new(dark: bool, accent: Accent, corners: Corners, translucent: bool) -> Self {
         let accent = rgb(accent_value(accent, dark));
-        let (panel, control, tile) = match corners {
-            Corners::Rounded => (12.0, 8.0, 10.0),
-            Corners::Subtle => (8.0, 5.0, 4.0),
-            Corners::Square => (0.0, 0.0, 0.0),
+        // Radii of the Hibatillah design system: cards 14, controls 10, chips 6.
+        let (panel, control, tile, chip) = match corners {
+            Corners::Rounded => (14.0, 10.0, 10.0, 6.0),
+            Corners::Subtle => (8.0, 6.0, 4.0, 4.0),
+            Corners::Square => (0.0, 0.0, 0.0, 0.0),
         };
         let shared = Self {
             dark,
@@ -106,6 +108,7 @@ impl Tokens {
             panel_radius: px(panel),
             control_radius: px(control),
             tile_radius: px(tile),
+            chip_radius: px(chip),
             sidebar: rgb(0xffffff),
             gutter: rgb(0xf5f5f5),
             content: rgb(0xf5f5f5),
@@ -115,15 +118,16 @@ impl Tokens {
             glass: rgba(0xffffffb3),
             glass_muted: rgb(0x3f3f46),
             floating: rgba(0xffffffd9),
-            border: rgb(0xe4e4e7),
-            border_strong: rgb(0xd4d4d8),
-            foreground: rgb(0x09090b),
-            muted: rgb(0x55555e),
+            border: rgb(0xe5e5e5),
+            border_strong: rgb(0xd4d4d4),
+            foreground: rgb(0x0a0a0a),
+            // Neutral 600: the system's 500 falls under 4.5 to 1 on the content background.
+            muted: rgb(0x525252),
             hover: rgba(0x0000000d),
             selected: rgba(0x00000017),
-            primary: rgb(0x18181b),
-            primary_foreground: rgb(0xfafafa),
-            danger: rgb(0xdc2626),
+            primary: accent,
+            primary_foreground: on_accent(accent),
+            danger: rgb(0xe7000b),
             scrim: rgb(0x000000),
         };
         if dark {
@@ -131,21 +135,19 @@ impl Tokens {
                 sidebar: rgb(0x171717),
                 gutter: rgb(0x010101),
                 content: rgb(0x010101),
-                surface: rgb(0x141416),
-                surface_raised: rgb(0x18181b),
-                popover: rgba(0x18181bf7),
+                surface: rgb(0x171717),
+                surface_raised: rgb(0x262626),
+                popover: rgba(0x171717f7),
                 glass: rgba(0x171717b8),
                 glass_muted: rgb(0xd4d4d8),
-                floating: rgba(0x18181bd9),
-                border: rgb(0x27272a),
-                border_strong: rgb(0x3f3f46),
+                floating: rgba(0x262626d9),
+                border: rgb(0x2a2a2a),
+                border_strong: rgb(0x404040),
                 foreground: rgb(0xfafafa),
-                muted: rgb(0xa1a1aa),
+                muted: rgb(0xa1a1a1),
                 hover: rgba(0xffffff12),
                 selected: rgba(0xffffff21),
-                primary: rgb(0xfafafa),
-                primary_foreground: rgb(0x18181b),
-                danger: rgb(0xf87171),
+                danger: rgb(0xff6467),
                 ..shared
             }
         } else {
@@ -171,7 +173,8 @@ impl Tokens {
         cx.set_global(self);
         Theme::change(if self.dark { ThemeMode::Dark } else { ThemeMode::Light }, window, cx);
         let theme = Theme::global_mut(cx);
-        theme.font_size = px(13.0);
+        theme.font_size = px(crate::size::TEXT);
+        theme.font_family = crate::size::FONT.into();
         theme.radius = self.control_radius;
         theme.radius_lg = self.panel_radius;
         let colors = &mut theme.colors;
@@ -184,7 +187,7 @@ impl Tokens {
         colors.muted_foreground = self.muted.into();
         colors.primary = self.accent.into();
         colors.primary_foreground = on_accent(self.accent).into();
-        colors.ring = self.accent.into();
+        colors.ring = faded(if self.dark { rgb(0x737373) } else { rgb(0xa1a1a1) }, 0.5).into();
         colors.caret = self.foreground.into();
         colors.selection = faded(self.accent, 0.35).into();
     }

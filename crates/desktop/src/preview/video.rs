@@ -2,11 +2,11 @@
 
 use crate::Hyve;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, RenderImage,
+    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderImage,
     StatefulInteractiveElement, Styled, Window, base::TestSupportExt, div, px,
 };
 use hyve_player::Player;
-use hyve_ui::{Tokens, format, images::bgra_image, widgets};
+use hyve_ui::{Slider, Tokens, format, images::bgra_image, widgets};
 use std::sync::Arc;
 
 use super::*;
@@ -14,23 +14,23 @@ use super::*;
 pub(crate) struct Video {
     pub(super) player: Player,
     pub(super) frame: Option<Arc<RenderImage>>,
-    pub(super) scrubbing: Option<Slider>,
+    pub(super) scrubbing: Option<Scrub>,
 }
 
 /// Which video control is being dragged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Slider {
+pub(super) enum Scrub {
     Position,
     Volume,
 }
 
-/// Where the track and volume sit inside the control bar.
+/// Where the control bar sits, and the widths of its two sliders.
 struct Bar {
     left: f32,
     top: f32,
     width: f32,
-    track: (f32, f32),
-    volume: (f32, f32),
+    track: f32,
+    volume: f32,
 }
 
 fn bar(window: (f32, f32)) -> Bar {
@@ -38,7 +38,7 @@ fn bar(window: (f32, f32)) -> Bar {
     let left = (window.0 - width) / 2.0;
     let top = window.1 - CONTROLS - 12.0;
     // play 40, time 48 | track | length 48, mute 32, volume 80, padding
-    Bar { left, top, width, track: (left + 96.0, width - 96.0 - 188.0), volume: (left + width - 100.0, 80.0) }
+    Bar { left, top, width, track: width - 96.0 - 188.0, volume: 80.0 }
 }
 
 impl Hyve {
@@ -77,27 +77,28 @@ impl Hyve {
         Some((video.player.position(), video.player.duration(), video.frame.is_some()))
     }
 
-    pub(super) fn scrub(&mut self, x: f32, window: &mut Window, cx: &mut Context<Self>) {
-        let size = window.viewport_size();
-        let bar = bar((f32::from(size.width), f32::from(size.height)));
-        let Some(video) = self.preview.as_ref().and_then(|preview| preview.video.as_ref()) else { return };
-        match video.scrubbing {
-            Some(Slider::Position) => {
-                let part = ((x - bar.track.0) / bar.track.1).clamp(0.0, 1.0) as f64;
-                video.player.seek(part * video.player.duration());
-            }
-            Some(Slider::Volume) => {
-                let volume = ((x - bar.volume.0) / bar.volume.1).clamp(0.0, 1.0);
-                video.player.set_volume(volume);
-                video.player.set_muted(volume == 0.0);
+    /// `part` is where the slider was pressed or dragged to, from 0 to 1.
+    fn scrub(&mut self, kind: Scrub, part: f32, cx: &mut Context<Self>) {
+        let Some(video) = self.preview.as_mut().and_then(|preview| preview.video.as_mut()) else { return };
+        video.scrubbing = Some(kind);
+        match kind {
+            Scrub::Position => video.player.seek(part as f64 * video.player.duration()),
+            Scrub::Volume => {
+                video.player.set_volume(part);
+                video.player.set_muted(part == 0.0);
                 self.save(cx, |settings| {
-                    settings.video_volume = volume;
-                    settings.video_muted = volume == 0.0;
+                    settings.video_volume = part;
+                    settings.video_muted = part == 0.0;
                 });
             }
-            None => return,
         }
         cx.notify();
+    }
+
+    fn scrub_done(&mut self) {
+        if let Some(video) = self.preview.as_mut().and_then(|preview| preview.video.as_mut()) {
+            video.scrubbing = None;
+        }
     }
 
     pub(super) fn video_controls(&mut self, window_size: (f32, f32), cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -109,82 +110,23 @@ impl Hyve {
         let (position, duration) = (player.position(), player.duration().max(0.001));
         let playing = !player.is_paused() && !player.is_ended();
         let bar = bar(window_size);
-        let track_width = bar.track.1;
-        let part = |seconds: f64| ((seconds / duration).clamp(0.0, 1.0) as f32) * track_width;
-        let buffered: Vec<AnyElement> = player
-            .buffered()
-            .into_iter()
-            .map(|(start, end)| {
-                div()
-                    .absolute()
-                    .left(px(part(start)))
-                    .top(px(11.0))
-                    .h(px(4.0))
-                    .w(px((part(end) - part(start)).max(0.0)))
-                    .rounded_full()
-                    .bg(tokens.border_strong)
-                    .into_any_element()
-            })
-            .collect();
+        let part = |seconds: f64| (seconds / duration).clamp(0.0, 1.0) as f32;
+        let buffered = player.buffered().into_iter().map(|(start, end)| (part(start), part(end))).collect();
         let time = |seconds: f64| format::duration((seconds.max(0.0) * 1000.0) as u64);
-        let start_drag = |slider: Slider| {
-            move |this: &mut Hyve, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Hyve>| {
-                cx.stop_propagation();
-                if let Some(video) = this.preview.as_mut().and_then(|preview| preview.video.as_mut()) {
-                    video.scrubbing = Some(slider);
-                }
-                this.scrub(f32::from(event.position.x), window, cx);
-            }
+        let this = cx.entity();
+        // A slider of one control: it reports 0 to 1 while dragged, then lets go.
+        let slider = |id: &'static str, label: &'static str, value: f32, kind: Scrub| {
+            let (moving, lifted) = (this.clone(), this.clone());
+            Slider::new(id, label, value, move |part, _, cx| moving.update(cx, |this, cx| this.scrub(kind, part, cx)))
+                .on_release(move |_, cx| lifted.update(cx, |this, _| this.scrub_done()))
         };
         let track = div()
-            .id("video-track")
-            .relative()
-            .w(px(track_width))
-            .h(px(26.0))
-            .aria_label("Seek")
-            .child(div().absolute().left_0().right_0().top(px(11.0)).h(px(4.0)).rounded_full().bg(tokens.selected))
-            .children(buffered)
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top(px(11.0))
-                    .h(px(4.0))
-                    .w(px(part(position)))
-                    .rounded_full()
-                    .bg(tokens.accent),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(px(part(position) - 6.0))
-                    .top(px(7.0))
-                    .size(px(12.0))
-                    .rounded_full()
-                    .bg(tokens.accent),
-            )
-            .on_mouse_down(MouseButton::Left, cx.listener(start_drag(Slider::Position)))
-            .test_support();
+            .w(px(bar.track))
+            .child(slider("video-track", "Seek", part(position), Scrub::Position).marks(buffered));
         let level = if muted { 0.0 } else { volume };
         let volume_track = div()
-            .id("video-volume")
-            .relative()
-            .w(px(bar.volume.1))
-            .h(px(26.0))
-            .aria_label("Volume")
-            .child(div().absolute().left_0().right_0().top(px(11.0)).h(px(4.0)).rounded_full().bg(tokens.selected))
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top(px(11.0))
-                    .h(px(4.0))
-                    .w(px(bar.volume.1 * level))
-                    .rounded_full()
-                    .bg(tokens.foreground),
-            )
-            .on_mouse_down(MouseButton::Left, cx.listener(start_drag(Slider::Volume)))
-            .test_support();
+            .w(px(bar.volume))
+            .child(slider("video-volume", "Volume", level, Scrub::Volume).color(tokens.foreground));
 
         Some(
             div()
@@ -216,9 +158,16 @@ impl Hyve {
                         .test_support(),
                     ),
                 )
-                .child(div().w(px(48.0)).text_size(px(12.0)).child(time(position)))
+                .child(div().w(px(48.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).child(time(position)))
                 .child(track)
-                .child(div().w(px(56.0)).flex().justify_center().text_size(px(12.0)).child(time(duration)))
+                .child(
+                    div()
+                        .w(px(56.0))
+                        .flex()
+                        .justify_center()
+                        .text_size(px(hyve_ui::size::TEXT_SMALL))
+                        .child(time(duration)),
+                )
                 .child(
                     widgets::icon_button(
                         "video-mute",

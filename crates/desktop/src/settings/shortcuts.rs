@@ -127,7 +127,7 @@ impl Hyve {
                             div()
                                 .id(("reset-shortcut", index))
                                 .text_color(tokens.accent)
-                                .text_size(px(12.0))
+                                .text_size(px(hyve_ui::size::TEXT_SMALL))
                                 .aria_label(format!("Reset {}", command.label()))
                                 .child("Reset")
                                 .on_click(cx.listener(move |this, _, _, cx| {

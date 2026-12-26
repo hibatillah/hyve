@@ -70,7 +70,7 @@ fn field(title: &'static str, detail: &'static str, control: impl IntoElement, t
         .border_b_1()
         .border_color(tokens.border)
         .child(div().flex_1().min_w_0().child(title).when(!detail.is_empty(), |text| {
-            text.child(div().text_size(px(12.0)).text_color(tokens.muted).child(detail))
+            text.child(div().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(detail))
         }))
         .child(control)
 }
@@ -97,28 +97,11 @@ impl Hyve {
         pick: fn(&mut Hyve, T, &mut Window, &mut Context<Hyve>),
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let tokens = Tokens::get(cx);
-        div()
-            .flex()
+        widgets::segmented(cx)
             .flex_none()
-            .gap(px(2.0))
-            .p(px(2.0))
-            .rounded(tokens.control_radius)
-            .border_1()
-            .border_color(tokens.border)
             .children(options.iter().enumerate().map(|(index, (label, value))| {
                 let value = *value;
-                div()
-                    .id((id, index))
-                    .h(px(24.0))
-                    .px(px(10.0))
-                    .flex()
-                    .items_center()
-                    .rounded(tokens.control_radius)
-                    .when(value == current, |choice| choice.bg(tokens.selected))
-                    .when(value != current, |choice| choice.hover(|style| style.bg(tokens.hover)))
-                    .aria_label(*label)
-                    .child(*label)
+                widgets::segment((id, index), *label, value == current, cx)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         pick(this, value, window, cx);
                         cx.notify();
@@ -136,20 +119,7 @@ impl Hyve {
         set: fn(&mut Hyve, bool, &mut Window, &mut Context<Hyve>),
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let tokens = Tokens::get(cx);
-        div()
-            .id(id)
-            .w(px(36.0))
-            .h(px(20.0))
-            .flex()
-            .flex_none()
-            .items_center()
-            .px(px(2.0))
-            .rounded_full()
-            .bg(if on { tokens.accent } else { tokens.border_strong })
-            .when(on, |track| track.justify_end())
-            .aria_label(label.into())
-            .child(div().size(px(16.0)).rounded_full().bg(gpui_kit::white()))
+        widgets::switch(id, label, on, cx)
             .on_click(cx.listener(move |this, _, window, cx| {
                 set(this, !on, window, cx);
                 cx.notify();

@@ -267,7 +267,7 @@ impl Hyve {
         }
     }
 
-    fn preview_pointer_moved(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn preview_pointer_moved(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         let held = event.pressed_button == Some(MouseButton::Left);
         let Some(preview) = &mut self.preview else { return };
         if !held {
@@ -281,7 +281,6 @@ impl Hyve {
             preview.panning = Some(event.position);
             cx.notify();
         }
-        self.scrub(f32::from(event.position.x), window, cx);
     }
 
     pub(crate) fn render_preview(
@@ -446,7 +445,6 @@ impl Hyve {
                                 cx.listener(|this, _, _, cx| {
                                     if let Some(preview) = &mut this.preview {
                                         preview.panning = None;
-                                        preview.video.iter_mut().for_each(|video| video.scrubbing = None);
                                         cx.notify();
                                     }
                                 }),

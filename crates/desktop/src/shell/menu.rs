@@ -200,7 +200,9 @@ impl Hyve {
                 })
                 .child(div().flex_1().min_w_0().truncate().child(entry.label.clone()))
                 .when_some(entry.key.clone(), |row, key| {
-                    row.child(div().flex_none().text_size(px(11.0)).text_color(tokens.muted).child(key))
+                    row.child(
+                        div().flex_none().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(key),
+                    )
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();

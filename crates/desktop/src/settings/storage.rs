@@ -166,10 +166,14 @@ impl Hyve {
             .flex()
             .flex_col()
             .child(div().pb(px(8.0)).child("Cloudflare R2"))
-            .child(div().pb(px(8.0)).text_size(px(12.0)).text_color(tokens.muted).child(state_line))
+            .child(
+                div().pb(px(8.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(state_line),
+            )
             .child(form)
             .child(buttons)
-            .when_some(message, |page, message| page.child(div().pb(px(8.0)).text_size(px(12.0)).child(message)))
+            .when_some(message, |page, message| {
+                page.child(div().pb(px(8.0)).text_size(px(hyve_ui::size::TEXT_SMALL)).child(message))
+            })
             .when_some(usage, |page, usage| {
                 page.child(field(
                     "On this computer",
@@ -184,10 +188,9 @@ impl Hyve {
                 ))
             })
             .child(field("Cache limit", "Applies to files already stored in R2.", limits, &tokens))
-            .child(
-                field("Database backup", "Made daily and uploaded when R2 is connected.", backup, &tokens)
-                    .child(div().flex_none().text_size(px(12.0)).text_color(tokens.muted).child(last_backup)),
-            )
+            .child(field("Database backup", "Made daily and uploaded when R2 is connected.", backup, &tokens).child(
+                div().flex_none().text_size(px(hyve_ui::size::TEXT_SMALL)).text_color(tokens.muted).child(last_backup),
+            ))
             .into_any_element()
     }
 }
