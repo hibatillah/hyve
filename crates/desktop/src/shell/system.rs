@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{Context, Window, WindowBackgroundAppearance};
+use gpui_kit::{Context, Window};
 use hyve_platform::{control, system};
 use hyve_ui::{Tokens, theme};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -23,11 +23,6 @@ impl Hyve {
         let translucent = settings.translucent && system::transparency_enabled();
         let dark = theme::is_dark(settings.theme, window.appearance());
         Tokens::new(dark, settings.accent, settings.corners, translucent).apply(Some(window), cx);
-        window.set_background_appearance(if translucent {
-            WindowBackgroundAppearance::Blurred
-        } else {
-            WindowBackgroundAppearance::Opaque
-        });
         self.gallery.animate = settings.animation && system::animations_enabled();
         cx.notify();
     }

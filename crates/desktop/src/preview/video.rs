@@ -198,6 +198,7 @@ impl Hyve {
                 .items_center()
                 .rounded(tokens.panel_radius)
                 .bg(tokens.popover)
+                .text_color(tokens.foreground)
                 .border_1()
                 .border_color(tokens.border)
                 .shadow_lg()

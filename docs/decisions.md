@@ -28,11 +28,11 @@ Choices made while building, where the plan did not settle them or had to bend.
 | --- | --- | --- | --- |
 | Menus and popovers drawn inside the window, nearly opaque | Separate blurred popup windows | GPUI has no anchored popup windows on Windows | `popover` in `crates/ui/src/theme.rs` |
 | Color filter has 18 swatches plus the component color picker, with one fixed tolerance | A tolerance slider | The plan asks for tolerance, not for a control; one value behaves predictably | `SIMILAR_DISTANCE` in `core/src/color.rs` |
-| The preview's blurred background is a blurred copy of the picture itself; videos get plain dimming | Blurring the app behind | GPUI has no backdrop blur inside a window | `blurred` in `crates/desktop/src/preview/mod.rs` |
+| The preview is black in both themes | A blurred copy of the picture behind it | Review 1, item 4 | `scrim` in `crates/ui/src/theme.rs` |
 | "Check for updates" asks GitHub for the latest release, only on click; nothing is downloaded | Checking at start, or only linking to the page | No background network use; while the repository is private GitHub answers 404 and Hyve says no release is published | `crates/app/src/updates.rs` |
 | Hyve's own menu | GPUI Kit's menu | Checkmarks, color swatches, and shortcut hints | `shell/menu.rs` |
 | Keys matched against `core::shortcuts` | GPUI's keymap | Rebinding and clashes live in one place | `shortcuts/keys.rs` |
-| Windows acrylic blur behind the sidebars | Mica, or solid colors | Closest to SOOTY; can be turned off in Settings | `startup.rs` and `theme.rs` |
+| Solid sidebars over one background | Windows acrylic behind the sidebars | Review 1, items 3 and 16: the area behind the sidebar must match the content area | `theme.rs` |
 | The item spring lives in `hyve-layout`; other durations in `ui/src/motion.rs` | Every number in `ui` | `layout` has no dependencies and owns the spring | `POSITION_RATE` in `layout/src/motion.rs` |
 | A workaround re-sends the drag position when files enter just after typing | Waiting for a GPUI fix | GPUI 0.3 ignores hover after a key press, so such a drop was silently lost | `wake_pointer` in `gallery/import.rs`; remove after a GPUI update if `tests/drop.rs` still passes without it |
 | Segoe UI | A bundled font | Already on Windows | `theme.rs` |

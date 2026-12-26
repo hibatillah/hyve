@@ -92,7 +92,7 @@ fn open(app: App, options: Options, signals: Receiver<Signal>, cx: &mut Gpui) {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1440.0), px(900.0)), cx))),
         window_min_size: Some(size(px(720.0), px(480.0))),
         titlebar: Some(TitlebarOptions { title: Some("Hyve".into()), appears_transparent: true, ..Default::default() }),
-        window_background: WindowBackgroundAppearance::Blurred,
+        window_background: WindowBackgroundAppearance::Opaque,
         app_id: Some("com.hibatillah.hyve".into()),
         ..Default::default()
     };

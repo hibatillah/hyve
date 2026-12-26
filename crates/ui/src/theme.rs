@@ -11,9 +11,9 @@ use hyve_core::settings::{Accent, Corners, ThemeChoice};
 pub struct Tokens {
     pub dark: bool,
     pub translucent: bool,
-    /// Fill of the two floating sidebars; see-through when `translucent`.
+    /// Fill of the two floating sidebars.
     pub sidebar: Rgba,
-    /// Around the floating sidebars.
+    /// Around the floating sidebars; always the same as `content`.
     pub gutter: Rgba,
     /// The gallery behind the items. Always solid so picture colors are not shifted.
     pub content: Rgba,
@@ -35,7 +35,7 @@ pub struct Tokens {
     pub accent: Rgba,
     pub accent_soft: Rgba,
     pub danger: Rgba,
-    /// Behind the preview.
+    /// Behind the preview: black in both themes.
     pub scrim: Rgba,
     pub panel_radius: Pixels,
     pub control_radius: Pixels,
@@ -118,11 +118,11 @@ impl Tokens {
             primary: rgb(0x18181b),
             primary_foreground: rgb(0xfafafa),
             danger: rgb(0xdc2626),
-            scrim: rgba(0xf5f5f5ee),
+            scrim: rgb(0x000000),
         };
-        let mut tokens = if dark {
+        if dark {
             Self {
-                sidebar: rgb(0x0a0a0a),
+                sidebar: rgb(0x171717),
                 gutter: rgb(0x010101),
                 content: rgb(0x010101),
                 surface: rgb(0x141416),
@@ -138,18 +138,11 @@ impl Tokens {
                 primary: rgb(0xfafafa),
                 primary_foreground: rgb(0x18181b),
                 danger: rgb(0xf87171),
-                scrim: rgba(0x010101ee),
                 ..shared
             }
         } else {
             shared
-        };
-        if translucent {
-            // Opaque enough that text stays readable over any wallpaper.
-            tokens.sidebar = faded(tokens.sidebar, 0.72);
-            tokens.gutter = faded(tokens.gutter, 0.55);
         }
-        tokens
     }
 
     pub fn get(cx: &App) -> Tokens {
@@ -224,8 +217,17 @@ mod tests {
         let light = Tokens::new(false, Accent::Blue, Corners::Rounded, false);
         let dark = Tokens::new(true, Accent::Blue, Corners::Square, false);
         assert_eq!((light.sidebar, light.content), (rgb(0xffffff), rgb(0xf5f5f5)));
-        assert_eq!((dark.sidebar, dark.content), (rgb(0x0a0a0a), rgb(0x010101)));
+        assert_eq!((dark.sidebar, dark.content), (rgb(0x171717), rgb(0x010101)));
         assert_eq!(dark.tile_radius, px(0.0));
+    }
+
+    #[test]
+    fn one_background_behind_sidebars_and_content_and_a_black_preview() {
+        for (dark, translucent) in [(false, false), (false, true), (true, false), (true, true)] {
+            let tokens = Tokens::new(dark, Accent::Blue, Corners::Rounded, translucent);
+            assert_eq!(tokens.gutter, tokens.content);
+            assert_eq!(tokens.scrim, rgb(0x000000));
+        }
     }
 
     #[test]

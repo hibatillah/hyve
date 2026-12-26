@@ -38,7 +38,6 @@ pub(crate) struct Preview {
     decoded: Option<Arc<hyve_media::Picture>>,
     full: Option<(Orientation, Arc<RenderImage>)>,
     /// A small blurred copy of the picture, stretched behind it.
-    backdrop: Option<Arc<RenderImage>>,
     /// Animated GIF and WebP keep their own frames and are not turned.
     animated: bool,
     zoom: f32,
@@ -76,7 +75,6 @@ impl Hyve {
             from,
             decoded: None,
             full: None,
-            backdrop: None,
             animated: false,
             zoom: 1.0,
             pan: (0.0, 0.0),
@@ -101,9 +99,6 @@ impl Hyve {
     fn drop_preview(&mut self, window: &mut Window) {
         if let Some(preview) = self.preview.take() {
             if let Some((_, image)) = preview.full {
-                let _ = window.drop_image(image);
-            }
-            if let Some(image) = preview.backdrop {
                 let _ = window.drop_image(image);
             }
             if let Some(image) = preview.video.and_then(|video| video.frame) {
@@ -172,22 +167,19 @@ impl Hyve {
             if matches!(kind, MediaKind::Gif | MediaKind::Webp) {
                 let frames = hyve_media::decode_frames(&path, 2048)?;
                 if !frames.is_empty() {
-                    let backdrop = frames.first().and_then(|frame| blurred(&frame.picture));
-                    return anyhow::Ok((None, animation(frames), backdrop, true));
+                    return anyhow::Ok((None, animation(frames), true));
                 }
             }
             let picture = Arc::new(hyve_media::decode(&path, LONGEST_SIDE)?);
             let image = turned(&picture, orientation);
-            let backdrop = blurred(&picture);
-            anyhow::Ok((Some(picture), image, backdrop, false))
+            anyhow::Ok((Some(picture), image, false))
         });
         cx.spawn(async move |this, cx| {
             let result = load.await;
             let _ = this.update(cx, |this, cx| {
                 let Some(preview) = this.preview.as_mut().filter(|preview| preview.id == id) else { return };
                 match result {
-                    Ok((picture, image, backdrop, animated)) => {
-                        preview.backdrop = backdrop;
+                    Ok((picture, image, animated)) => {
                         preview.decoded = picture;
                         preview.full = image.map(|image| (orientation, image));
                         preview.animated = animated;
@@ -354,9 +346,6 @@ impl Hyve {
             .and_then(|video| video.frame.clone())
             .or_else(|| preview.full.as_ref().map(|(_, image)| image.clone()))
             .or(thumbnail);
-        let backdrop = preview.backdrop.clone();
-        // Over the blurred copy the dimming is lighter, so its colors come through.
-        let dimming = if backdrop.is_some() { eased * 0.82 } else { eased };
         let problem = preview.problem.clone();
         let closing = preview.closing.is_some();
         let tokens = Tokens::get(cx);
@@ -409,6 +398,7 @@ impl Hyve {
                     .size(px(36.0))
                     .rounded_full()
                     .bg(tokens.floating)
+                    .text_color(tokens.foreground)
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, window, cx| this.run(command, window, cx)))
                     .test_support()
@@ -421,6 +411,7 @@ impl Hyve {
             .left(px(12.0))
             .top(px(12.0))
             .bg(tokens.floating)
+            .text_color(tokens.foreground)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|this, _, window, cx| this.close_preview(window, cx)))
             .test_support();
@@ -436,13 +427,8 @@ impl Hyve {
                     .w(px(metrics.window.0))
                     .h(px(metrics.window.1))
                     .overflow_hidden()
-                    // The window buttons stay above and usable.
-                    .when_some(backdrop, |layer, backdrop| {
-                        layer.child(
-                            img(backdrop).absolute().inset_0().size_full().object_fit(ObjectFit::Cover).opacity(eased),
-                        )
-                    })
-                    .child(div().absolute().inset_0().bg(tokens.scrim).opacity(dimming))
+                    .text_color(rgb(0xfafafa))
+                    .child(div().absolute().inset_0().bg(tokens.scrim).opacity(eased))
                     // Takes the mouse for the whole layer. Nothing above it may occlude, or drags stop
                     // reaching it. The window buttons stay above and usable.
                     .child(
@@ -508,15 +494,6 @@ fn turned(picture: &hyve_media::Picture, orientation: Orientation) -> Option<Arc
         let turned = hyve_media::orient(picture, orientation);
         render_image(turned.width, turned.height, turned.rgba)
     }
-}
-
-fn blurred(picture: &hyve_media::Picture) -> Option<Arc<RenderImage>> {
-    let source = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(picture.width, picture.height, &picture.rgba[..])?;
-    let longest = picture.width.max(picture.height).max(1);
-    let side = |length: u32| (length * 64 / longest).max(1);
-    let small = image::imageops::thumbnail(&source, side(picture.width), side(picture.height));
-    let soft = image::imageops::fast_blur(&small, 5.0);
-    render_image(soft.width(), soft.height(), soft.into_raw())
 }
 
 /// One image holding every frame of a GIF or WebP, which GPUI plays by itself.
