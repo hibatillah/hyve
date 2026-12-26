@@ -1,0 +1,37 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <!-- Per user: no administrator prompt. The library stays in %LOCALAPPDATA%\Hyve after uninstalling. -->
+  <Package Name="Hyve" Manufacturer="hibatillah" Version="$(var.ProductVersion)"
+           UpgradeCode="6F0B6C7A-2B1E-4D4B-9F59-3C7E1B0E8A21" Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Hyve is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="HyveIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="HyveIcon.ico" />
+    <Property Id="ARPCOMMENTS" Value="Your library is kept when you uninstall." />
+    <!-- Hyve can sit in the tray, so close it before files are replaced or removed. -->
+    <util:CloseApplication Id="CloseHyve" Target="hyve.exe" CloseMessage="yes" RebootPrompt="no" TerminateProcess="0" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Hyve" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="HyveMenuFolder" Name="Hyve" />
+    </StandardDirectory>
+
+    <Feature Id="HyveApplication" Title="Hyve">
+      <Component Id="HyveExecutable" Directory="INSTALLFOLDER" Guid="B2D9E4F1-7A36-4C18-9E2B-5F4A8C1D3E60">
+        <File Source="$(var.ExecutablePath)" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\Hyve" Name="Installed" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <Component Id="HyveShortcut" Directory="HyveMenuFolder" Guid="C7A1F3B8-4D92-4E65-8B0A-2E9D6F5C1A47">
+        <Shortcut Id="StartHyve" Name="Hyve" Target="[INSTALLFOLDER]hyve.exe" WorkingDirectory="INSTALLFOLDER"
+                  Icon="HyveIcon.ico" />
+        <RemoveFolder Id="RemoveMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\Hyve" Name="Shortcut" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>
