@@ -1,0 +1,327 @@
+//! Full flows on the running `hyve.exe`, driven through `gpui_kit::driver`.
+//!
+//! Run with `cargo test -p hyve-desktop --features driver --test running`. It opens real windows without
+//! moving the system pointer. Screenshots and recordings (needs `ffmpeg`) go to `target/driver`, or `HYVE_SHOTS`.
+
+mod common;
+
+use std::{
+    io::{BufRead, BufReader, Write},
+    path::{Path, PathBuf},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        mpsc::{Receiver, channel},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use common::Folder;
+use hyve_platform::credentials;
+use serde_json::Value;
+
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// One app at a time, so recordings are not slowed by another window.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn shots() -> PathBuf {
+    let folder = std::env::var_os("HYVE_SHOTS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/driver"));
+    std::fs::create_dir_all(&folder).expect("screenshot folder");
+    folder.canonicalize().expect("screenshot folder")
+}
+
+/// A path the driver and ffmpeg both accept: no `\\?\` prefix, quoted, forward slashes.
+fn quoted(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    format!("\"{}\"", text.trim_start_matches("//?/"))
+}
+
+/// The data folder of a test library; its pairing token is removed with it.
+struct Library {
+    folder: Folder,
+}
+
+impl Library {
+    fn new() -> Self {
+        Self { folder: Folder::new() }
+    }
+
+    fn data(&self) -> PathBuf {
+        self.folder.0.join("data")
+    }
+}
+
+impl Drop for Library {
+    fn drop(&mut self) {
+        let _ = credentials::delete(&credentials::target(credentials::PAIRING_TOKEN, &self.data()));
+    }
+}
+
+struct Running {
+    child: Child,
+    input: ChildStdin,
+    replies: Receiver<String>,
+}
+
+impl Running {
+    fn start(library: &Library, samples: Option<usize>) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_hyve"));
+        if let Some(count) = samples {
+            command.args(["--sample", &count.to_string()]);
+        }
+        let mut child = command
+            .env("HYVE_DATA_DIR", library.data())
+            .env("GPUI_KIT_DRIVER", "stdin")
+            .env("GPUI_KIT_DRIVER_SIZE", "1440x900")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("hyve.exe starts");
+        let input = child.stdin.take().expect("stdin");
+        let output = BufReader::new(child.stdout.take().expect("stdout"));
+        let (send, replies) = channel();
+        thread::spawn(move || {
+            for line in output.lines().map_while(Result::ok) {
+                if send.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut running = Self { child, input, replies };
+        running.appears("id:nav-all");
+        running
+    }
+
+    fn reply(&mut self, command: &str) -> Value {
+        writeln!(self.input, "{command}").expect("command sent");
+        let line = self.replies.recv_timeout(PATIENCE).unwrap_or_else(|_| panic!("no reply to {command}"));
+        serde_json::from_str(&line).expect("reply is JSON")
+    }
+
+    fn run(&mut self, command: &str) -> Value {
+        let reply = self.reply(command);
+        assert_eq!(reply["ok"], true, "{command}: {reply}");
+        reply
+    }
+
+    fn count(&mut self, selector: &str) -> u64 {
+        self.run(&format!("find {selector}"))["count"].as_u64().expect("count")
+    }
+
+    fn wait_for_count(&mut self, selector: &str, wanted: bool) {
+        let deadline = Instant::now() + PATIENCE;
+        while (self.count(selector) > 0) != wanted {
+            assert!(Instant::now() < deadline, "{selector} should be {}", if wanted { "shown" } else { "gone" });
+            self.run("wait 100");
+        }
+    }
+
+    fn appears(&mut self, selector: &str) {
+        self.wait_for_count(selector, true);
+    }
+
+    fn goes(&mut self, selector: &str) {
+        self.wait_for_count(selector, false);
+    }
+
+    fn click(&mut self, selector: &str) {
+        self.appears(selector);
+        self.run(&format!("click {selector}"));
+        self.settle();
+    }
+
+    fn key(&mut self, keys: &str) {
+        self.run(&format!("key {keys}"));
+        self.settle();
+    }
+
+    /// Long enough for a spring or a fade to finish.
+    fn settle(&mut self) {
+        self.run("wait 450");
+    }
+
+    fn shot(&mut self, name: &str) {
+        self.settle();
+        let path = shots().join(format!("{name}.png"));
+        self.run(&format!("screenshot {}", quoted(&path)));
+        assert!(path.metadata().is_ok_and(|file| file.len() > 10_000), "{name} is not a picture");
+    }
+
+    /// Records what `steps` does. Without `ffmpeg` the steps still run.
+    fn record(&mut self, name: &str, steps: impl FnOnce(&mut Self)) {
+        let path = shots().join(format!("{name}.mp4"));
+        let started = self.reply(&format!("record start {} fps=60", quoted(&path)));
+        let recording = started["ok"] == true;
+        if !recording {
+            eprintln!("not recording {name}: {}", started["error"]);
+        }
+        steps(self);
+        if recording {
+            self.run("record stop");
+        }
+    }
+
+    fn quit(mut self) {
+        let _ = writeln!(self.input, "quit");
+        let deadline = Instant::now() + PATIENCE;
+        while self.child.try_wait().expect("process").is_none() {
+            assert!(Instant::now() < deadline, "hyve.exe did not quit");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn layout_changes_keep_the_library_on_screen() {
+    let _turn = one_at_a_time();
+    let library = Library::new();
+    let mut hyve = Running::start(&library, Some(40));
+    hyve.appears("label:\"Sample 40\"");
+
+    hyve.record("sidebars", |hyve| {
+        hyve.key("ctrl-b");
+        hyve.goes("id:sidebar");
+        hyve.key("ctrl-b");
+        hyve.appears("id:sidebar");
+        hyve.key("ctrl-i");
+        hyve.goes("id:inspector");
+        hyve.key("ctrl-i");
+        hyve.appears("id:inspector");
+    });
+    hyve.record("views-and-sizes", |hyve| {
+        for keys in ["alt-1", "alt-3", "alt-2", "ctrl-=", "ctrl-=", "ctrl--", "ctrl-0"] {
+            hyve.key(keys);
+            hyve.appears("label:\"Sample 40\"");
+        }
+    });
+    hyve.record("scroll", |hyve| {
+        hyve.run("scroll id:gallery 0 -900");
+        hyve.settle();
+        hyve.goes("label:\"Sample 40\"");
+        hyve.run("scroll id:gallery 0 900");
+        hyve.settle();
+        hyve.appears("label:\"Sample 40\"");
+    });
+
+    hyve.click("id:nav-trash");
+    hyve.goes("label:\"Sample 40\"");
+    hyve.click("id:nav-all");
+    hyve.appears("label:\"Sample 40\"");
+    hyve.quit();
+}
+
+#[test]
+fn organizing_an_item_is_kept_after_a_restart() {
+    let _turn = one_at_a_time();
+    let library = Library::new();
+    let mut hyve = Running::start(&library, Some(8));
+
+    hyve.click("label:\"Sample 8\"");
+    hyve.appears("id:inspector-preview");
+    hyve.key("f2");
+    hyve.key("ctrl-a");
+    hyve.run("type Harbor poster");
+    hyve.key("enter");
+    hyve.appears("label:\"Harbor poster\"");
+
+    hyve.key("delete");
+    hyve.goes("label:\"Harbor poster\"");
+    hyve.click("id:nav-trash");
+    hyve.click("label:\"Harbor poster\"");
+    hyve.key("ctrl-backspace");
+    hyve.goes("label:\"Harbor poster\"");
+    hyve.click("id:nav-all");
+    hyve.appears("label:\"Harbor poster\"");
+    hyve.key("ctrl-z");
+    hyve.goes("label:\"Harbor poster\"");
+    hyve.key("ctrl-shift-z");
+    hyve.appears("label:\"Harbor poster\"");
+
+    hyve.key("ctrl-shift-n");
+    hyve.run("type Driver folder");
+    hyve.key("enter");
+    hyve.click("id:nav-all");
+    hyve.appears("label:\"Driver folder\"");
+    hyve.record("drag-to-folder", |hyve| {
+        hyve.run("drag label:\"Harbor poster\" to label:\"Driver folder\" within=sidebar-list duration=900");
+        hyve.settle();
+    });
+    hyve.click("label:\"Driver folder\" within=sidebar-list");
+    hyve.appears("label:\"Harbor poster\"");
+    hyve.goes("label:\"Sample 7\"");
+
+    hyve.click("id:nav-all");
+    hyve.key("ctrl-f");
+    hyve.run("type Harbor");
+    hyve.settle();
+    hyve.appears("label:\"Harbor poster\"");
+    hyve.goes("label:\"Sample 7\"");
+    hyve.quit();
+
+    let mut hyve = Running::start(&library, None);
+    hyve.appears("label:\"Harbor poster\"");
+    hyve.click("label:\"Driver folder\" within=sidebar-list");
+    hyve.appears("label:\"Harbor poster\"");
+    hyve.quit();
+}
+
+#[test]
+fn both_themes_show_every_surface() {
+    let _turn = one_at_a_time();
+    let library = Library::new();
+    let mut hyve = Running::start(&library, Some(16));
+
+    for (theme, choice) in [("light", "id:theme-0"), ("dark", "id:theme-1")] {
+        hyve.key("ctrl-,");
+        hyve.click("id:settings-page-1");
+        hyve.click(choice);
+        hyve.shot(&format!("{theme}-settings"));
+        hyve.key("escape");
+        hyve.goes("id:settings-panel");
+
+        hyve.click("id:nav-all");
+        hyve.shot(&format!("{theme}-masonry"));
+        hyve.key("alt-1");
+        hyve.shot(&format!("{theme}-grid"));
+        hyve.key("alt-3");
+        hyve.shot(&format!("{theme}-list"));
+        hyve.key("alt-2");
+
+        hyve.click("label:\"Sample 16\"");
+        hyve.shot(&format!("{theme}-selected"));
+        hyve.run("click label:\"Sample 16\" right");
+        hyve.appears("id:menu");
+        hyve.shot(&format!("{theme}-context-menu"));
+        hyve.key("escape");
+        hyve.goes("id:menu");
+
+        hyve.record(&format!("{theme}-preview"), |hyve| {
+            hyve.key("space");
+            hyve.appears("id:preview");
+            hyve.shot(&format!("{theme}-preview"));
+            hyve.key("escape");
+            hyve.goes("id:preview");
+        });
+
+        hyve.key("ctrl-shift-f");
+        hyve.appears("id:filter-0");
+        hyve.shot(&format!("{theme}-filters"));
+        hyve.key("ctrl-shift-f");
+        hyve.goes("id:filter-0");
+    }
+    hyve.quit();
+}

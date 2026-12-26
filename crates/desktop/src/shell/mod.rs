@@ -1,0 +1,400 @@
+//! The one view: it owns the state and puts the screen areas together.
+
+pub(crate) mod dialog;
+mod extension;
+pub(crate) mod menu;
+pub(crate) mod sidebar;
+pub(crate) mod system;
+pub(crate) mod toast;
+mod toolbar;
+mod window_buttons;
+pub(crate) use toolbar::ViewMenu;
+
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::color_picker::{ColorPickerEvent, ColorPickerState};
+use gpui_kit::{
+    App as Gpui, AppContext, Context, DragMoveEvent, Entity, ExternalPaths, FocusHandle, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Render, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+};
+use hyve_app::{App, Change};
+use hyve_core::Rgb;
+use hyve_core::{
+    ItemId, View,
+    settings::{
+        GALLERY_MINIMUM, LEFT_SIDEBAR_MAXIMUM, LEFT_SIDEBAR_MINIMUM, RIGHT_SIDEBAR_MAXIMUM, RIGHT_SIDEBAR_MINIMUM,
+    },
+};
+use hyve_layout::Rect;
+use hyve_ui::Tokens;
+
+use crate::{
+    benchmark::Benchmark,
+    folders::Covers,
+    gallery::Gallery,
+    gallery::import::Imports,
+    gallery::selection::Selection,
+    inspector::Inspector,
+    preview::{HoverVideo, Preview},
+    search::browse::{Browse, Page},
+    search::filters::RangeNames,
+    settings::SettingsPanel,
+    shell::dialog::Dialog,
+    shell::menu::Menu,
+    shell::sidebar::SidebarState,
+    shell::toast::Toast,
+};
+
+pub(crate) const GAP: f32 = 8.0;
+pub(crate) const TOOLBAR_HEIGHT: f32 = 44.0;
+pub(crate) const FILTER_BAR_HEIGHT: f32 = 40.0;
+
+/// Which sidebar edge is being dragged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Side {
+    Left,
+    Right,
+}
+
+/// Where everything sits this frame, worked out from the window size so nothing lags a frame.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Metrics {
+    pub window: (f32, f32),
+    /// Sidebar widths; zero when hidden.
+    pub left: f32,
+    pub right: f32,
+    /// The solid middle column.
+    pub content: Rect,
+    /// The gallery inside it.
+    pub gallery: Rect,
+}
+
+pub struct Hyve {
+    pub(crate) app: App,
+    pub(crate) focus: FocusHandle,
+    pub(crate) browse: Browse,
+    pub(crate) selection: Selection,
+    /// The items on screen, in order. Refreshed by `changed`.
+    pub(crate) order: Vec<ItemId>,
+    pub(crate) gallery: Gallery,
+    pub(crate) left_width: f32,
+    pub(crate) right_width: f32,
+    pub(crate) resizing: Option<Side>,
+    pub(crate) menu: Option<Menu>,
+    pub(crate) dialog: Option<Dialog>,
+    pub(crate) settings_panel: Option<SettingsPanel>,
+    pub(crate) preview: Option<Preview>,
+    pub(crate) toast: Option<Toast>,
+    pub(crate) inspector: Inspector,
+    pub(crate) search: Entity<gpui_kit::component::input::InputState>,
+    pub(crate) filter_bar: bool,
+    pub(crate) range_names: RangeNames,
+    pub(crate) color_picker: Entity<ColorPickerState>,
+    /// The color filter the picker set, so a new pick replaces it.
+    pub(crate) picked_color: Option<Rgb>,
+    pub(crate) api: extension::Api,
+    pub(crate) view_menu: Option<ViewMenu>,
+    pub(crate) sidebar: SidebarState,
+    pub(crate) covers: Covers,
+    pub(crate) hover: HoverVideo,
+    pub(crate) benchmark: Option<Benchmark>,
+    pub(crate) pointer_at_top: bool,
+    pub(crate) maximized: bool,
+    pub(crate) imports: Imports,
+    pub(crate) _subscriptions: Vec<Subscription>,
+}
+
+impl Hyve {
+    pub fn new(app: App, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let settings = app.settings().clone();
+        let view = settings.last_view;
+        // A folder or tag that was deleted since must not open as an empty page.
+        let view = match view {
+            View::Folder(id) if app.library().folder(id).is_none() => View::All,
+            View::Tag(id) if app.library().tag(id).is_none() => View::All,
+            view => view,
+        };
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let search = cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx).placeholder("Search"));
+        let inspector = Inspector::new(window, cx);
+        let mut _subscriptions = vec![cx.subscribe_in(&search, window, Self::search_event)];
+        _subscriptions.extend(inspector.subscribe(window, cx));
+        let color_picker = cx.new(|cx| ColorPickerState::new(window, cx));
+        _subscriptions.push(cx.subscribe(&color_picker, |this, _, event: &ColorPickerEvent, cx| {
+            let ColorPickerEvent::Change(color) = event;
+            if let Some(color) = color {
+                this.pick_color(*color, cx);
+            }
+        }));
+        _subscriptions.push(cx.observe_window_appearance(window, |this, window, cx| this.refresh_theme(window, cx)));
+        _subscriptions.push(cx.observe_window_bounds(window, |_, _, cx| cx.notify()));
+        let mut hyve = Self {
+            left_width: settings.left_sidebar_width,
+            right_width: settings.right_sidebar_width,
+            app,
+            focus,
+            browse: Browse::new(view),
+            selection: Selection::default(),
+            order: Vec::new(),
+            gallery: Gallery::new(),
+            resizing: None,
+            menu: None,
+            dialog: None,
+            settings_panel: None,
+            preview: None,
+            toast: None,
+            inspector,
+            search,
+            filter_bar: false,
+            range_names: RangeNames::default(),
+            color_picker,
+            picked_color: None,
+            api: Default::default(),
+            view_menu: None,
+            sidebar: SidebarState::default(),
+            covers: Covers::default(),
+            hover: HoverVideo::default(),
+            benchmark: None,
+            pointer_at_top: false,
+            maximized: false,
+            imports: Imports::default(),
+            _subscriptions,
+        };
+        hyve.refresh_theme(window, cx);
+        hyve.changed(cx);
+        hyve.watch_sync(cx);
+        hyve
+    }
+
+    pub fn app(&self) -> &App {
+        &self.app
+    }
+
+    /// The items on screen, in order.
+    /// Where an item's tile is drawn in the window right now.
+    pub fn color_picker(&self) -> &Entity<ColorPickerState> {
+        &self.color_picker
+    }
+
+    pub fn item_screen_rect(&self, id: ItemId) -> Option<hyve_layout::Rect> {
+        self.gallery.screen_rect(id)
+    }
+
+    pub fn order(&self) -> &[ItemId] {
+        &self.order
+    }
+
+    pub fn selected(&self) -> Vec<ItemId> {
+        self.selection.in_order(&self.order)
+    }
+
+    /// Call after anything that changes what is listed.
+    pub(crate) fn changed(&mut self, cx: &mut Context<Self>) {
+        self.order = self.browse.visible(&self.app);
+        self.selection.keep(&self.order);
+        self.gallery.invalidate();
+        self.refresh_stats();
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    pub fn go(&mut self, page: Page, cx: &mut Context<Self>) {
+        if self.browse.go(page) {
+            self.arrived(cx);
+        }
+    }
+
+    /// After the page changed, by a click or by Back.
+    pub(crate) fn arrived(&mut self, cx: &mut Context<Self>) {
+        self.selection.clear();
+        self.preview = None;
+        self.gallery.page_changed();
+        if let Some(view) = self.browse.view() {
+            self.save(cx, |settings| settings.last_view = view);
+        }
+        self.changed(cx);
+    }
+
+    pub(crate) fn save(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut hyve_core::Settings)) {
+        if let Err(error) = self.app.update_settings(change) {
+            self.failed(&error, cx);
+        }
+    }
+
+    pub(crate) fn failed(&mut self, error: &anyhow::Error, cx: &mut Context<Self>) {
+        log::error!(target: "hyve", "{error:#}");
+        self.say(format!("{error:#}"), false, cx);
+    }
+
+    /// Records a finished edit for undo and tells the user.
+    pub(crate) fn apply(&mut self, result: anyhow::Result<Change>, cx: &mut Context<Self>) {
+        match result {
+            Ok(change) if !change.is_empty() => {
+                let label = change.label.clone();
+                self.app.commit(change);
+                self.say(label, true, cx);
+            }
+            Ok(_) => {}
+            Err(error) => self.failed(&error, cx),
+        }
+        self.changed(cx);
+    }
+
+    pub(crate) fn metrics(&self, window: &Window) -> Metrics {
+        let size = window.viewport_size();
+        let (width, height) = (f32::from(size.width), f32::from(size.height));
+        let settings = self.app.settings();
+        let left = if settings.left_sidebar_visible { self.left_width } else { 0.0 };
+        let mut right = if settings.right_sidebar_visible { self.right_width } else { 0.0 };
+        let column = |sidebar: f32| if sidebar > 0.0 { sidebar + GAP * 2.0 } else { 0.0 };
+        // The right sidebar gives way before the gallery gets too narrow to use.
+        if width - column(left) - column(right) < GALLERY_MINIMUM {
+            right = 0.0;
+        }
+        let content = Rect::new(column(left), 0.0, (width - column(left) - column(right)).max(0.0), height);
+        let top = TOOLBAR_HEIGHT + if self.filter_bar { FILTER_BAR_HEIGHT } else { 0.0 };
+        let gallery = Rect::new(content.x, top, content.width, (height - top).max(0.0));
+        Metrics { window: (width, height), left, right, content, gallery }
+    }
+
+    fn drag_sidebar(&mut self, x: f32, window: &Window, cx: &mut Context<Self>) {
+        let width = f32::from(window.viewport_size().width);
+        match self.resizing {
+            Some(Side::Left) => {
+                self.left_width = (x - GAP).clamp(LEFT_SIDEBAR_MINIMUM, LEFT_SIDEBAR_MAXIMUM);
+            }
+            Some(Side::Right) => {
+                self.right_width = (width - x - GAP).clamp(RIGHT_SIDEBAR_MINIMUM, RIGHT_SIDEBAR_MAXIMUM);
+            }
+            None => return,
+        }
+        cx.notify();
+    }
+
+    fn finish_resize(&mut self, cx: &mut Context<Self>) {
+        if self.resizing.take().is_some() {
+            let (left, right) = (self.left_width, self.right_width);
+            self.save(cx, |settings| {
+                settings.left_sidebar_width = left;
+                settings.right_sidebar_width = right;
+            });
+            cx.notify();
+        }
+    }
+
+    fn resize_handle(&self, side: Side, x: f32, cx: &mut Context<Self>) -> impl IntoElement {
+        let id = match side {
+            Side::Left => "resize-left",
+            Side::Right => "resize-right",
+        };
+        div()
+            .id(id)
+            .absolute()
+            .top(px(48.0))
+            .bottom(px(16.0))
+            .left(px(x - 4.0))
+            .w(px(8.0))
+            .cursor_col_resize()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    this.resizing = Some(side);
+                    cx.stop_propagation();
+                }),
+            )
+            .test_support()
+    }
+}
+
+impl Render for Hyve {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Keys go to the focused element, so something must always hold focus.
+        if window.focused(cx).is_none() {
+            window.focus(&self.focus, cx);
+        }
+        let tokens = Tokens::get(cx);
+        let metrics = self.metrics(window);
+        let fullscreen = window.is_fullscreen();
+        self.benchmark_frame(window, cx);
+        self.advance_hover_video(window);
+        self.maximized = window.is_maximized();
+        let content = metrics.content;
+        let left_column = content.x;
+        let right_column = metrics.window.0 - content.right();
+
+        div()
+            .id("hyve")
+            .track_focus(&self.focus)
+            .size_full()
+            .relative()
+            .overflow_hidden()
+            .font_family("Segoe UI")
+            .text_size(px(13.0))
+            .line_height(px(18.0))
+            .text_color(tokens.foreground)
+            .on_key_down(cx.listener(Self::key_down))
+            .on_mouse_move(cx.listener(|this, event: &gpui_kit::MouseMoveEvent, window, cx| {
+                this.drag_sidebar(f32::from(event.position.x), window, cx);
+                this.pointer_moved(event, window, cx);
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    this.finish_resize(cx);
+                    this.pointer_released(window, cx);
+                }),
+            )
+            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<crate::gallery::drag::DraggedItems>, _, _| {
+                this.gallery.pointer = event.event.position;
+            }))
+            .capture_any_mouse_up(cx.listener(|this, _, window, cx| this.drag_ending(window, cx)))
+            .when(left_column > 0.0, |root| {
+                root.child(div().absolute().left_0().top_0().bottom_0().w(px(left_column)).bg(tokens.gutter))
+            })
+            .when(right_column > 0.5, |root| {
+                root.child(div().absolute().right_0().top_0().bottom_0().w(px(right_column)).bg(tokens.gutter))
+            })
+            .child(
+                div()
+                    .id("content")
+                    .absolute()
+                    .left(px(content.x))
+                    .top_0()
+                    .w(px(content.width))
+                    .h(px(content.height))
+                    .bg(tokens.content)
+                    .child(self.render_drop_catcher(cx))
+                    .child(self.render_toolbar(&metrics, window, cx))
+                    .when(self.filter_bar, |column| column.child(self.render_filter_bar(&metrics, cx)))
+                    .child(match self.browse.page {
+                        Page::Items(_) => self.render_gallery(&metrics, window, cx),
+                        Page::Folders => self.render_folder_page(&metrics, window, cx),
+                    })
+                    .child(self.render_drop_overlay(cx)),
+            )
+            .when(metrics.left > 0.0, |root| {
+                root.child(self.render_sidebar(&metrics, cx)).child(self.resize_handle(
+                    Side::Left,
+                    GAP + metrics.left,
+                    cx,
+                ))
+            })
+            .when(metrics.right > 0.0, |root| {
+                root.child(self.render_inspector(&metrics, window, cx)).child(self.resize_handle(
+                    Side::Right,
+                    metrics.window.0 - GAP - metrics.right,
+                    cx,
+                ))
+            })
+            .children(self.render_preview(&metrics, window, cx))
+            .children(self.render_settings(&metrics, window, cx))
+            .children(self.render_dialog(window, cx))
+            .children(self.render_toast(&metrics, cx))
+            .children(self.render_view_menu(window, cx))
+            .children(self.render_menu(window, cx))
+            .children(self.render_fly_back(window, cx))
+            .child(self.render_window_buttons(&metrics, fullscreen, cx))
+            // Files dropped outside a sidebar row or the content area are ignored on purpose.
+            .on_drop::<ExternalPaths>(|_, _, cx: &mut Gpui| cx.stop_propagation())
+    }
+}

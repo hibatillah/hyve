@@ -1,0 +1,43 @@
+[package]
+name = "hyve-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hyve"
+path = "src/main.rs"
+
+[features]
+# Lets tests drive the running app. Never enabled in the installer.
+driver = ["gpui-kit/driver"]
+driver-in-release = ["driver", "gpui-kit/driver-in-release"]
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+gpui-kit.workspace = true
+hyve-api.workspace = true
+hyve-app.workspace = true
+hyve-core.workspace = true
+hyve-layout.workspace = true
+hyve-media.workspace = true
+hyve-platform.workspace = true
+hyve-player.workspace = true
+hyve-ui.workspace = true
+image = { version = "0.25.10", default-features = false }
+log = "0.4"
+raw-window-handle = "0.6"
+
+[build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+serde_json = "1"
+ureq = "3.6.0"
+gpui-kit = { workspace = true, features = ["test-support"] }
+
+[[test]]
+name = "running"
+required-features = ["driver"]
