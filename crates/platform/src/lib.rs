@@ -9,6 +9,8 @@ pub mod credentials;
 pub mod log;
 pub mod paths;
 #[cfg(windows)]
+pub mod popup;
+#[cfg(windows)]
 pub mod shell;
 #[cfg(windows)]
 pub mod system;

@@ -73,9 +73,17 @@ struct Running {
 
 impl Running {
     fn start(library: &Library, samples: Option<usize>) -> Self {
+        Self::start_with(library, samples, false)
+    }
+
+    /// `glass` draws menus and popovers in their own blurred windows, which `find` cannot look into.
+    fn start_with(library: &Library, samples: Option<usize>, glass: bool) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_hyve"));
         if let Some(count) = samples {
             command.args(["--sample", &count.to_string()]);
+        }
+        if glass {
+            command.env("HYVE_GLASS", "1");
         }
         let mut child = command
             .env("HYVE_DATA_DIR", library.data())
@@ -323,6 +331,7 @@ fn both_themes_show_every_surface() {
         hyve.record(&format!("{theme}-preview"), |hyve| {
             hyve.key("space");
             hyve.appears("id:preview");
+            hyve.settle();
             hyve.shot(&format!("{theme}-preview"));
             hyve.key("escape");
             hyve.goes("id:preview");
@@ -345,5 +354,38 @@ fn windows_sees_each_window_button() {
     assert_eq!(hyve.hit_code("id:minimize"), window_probe::MINIMIZE);
     assert_eq!(hyve.hit_code("id:maximize"), window_probe::MAXIMIZE);
     assert_eq!(hyve.hit_code("id:close"), window_probe::CLOSE);
+    hyve.quit();
+}
+
+#[test]
+fn a_context_menu_is_its_own_blurred_window() {
+    let _turn = one_at_a_time();
+    let library = Library::new();
+    let mut hyve = Running::start_with(&library, Some(12), true);
+    hyve.appears("id:tile-12");
+    assert_eq!(window_probe::popups(hyve.child.id()).len(), 0);
+    hyve.run("click id:tile-12 right");
+    hyve.settle();
+    let popups = window_probe::popups(hyve.child.id());
+    assert_eq!(popups.len(), 1);
+    assert!(!popups[0].takes_focus && !popups[0].always_on_top);
+    hyve.key("escape");
+    assert_eq!(window_probe::popups(hyve.child.id()).len(), 0);
+
+    // A row clicked in the popup window acts on the main window.
+    hyve.run("click id:tile-12 right");
+    hyve.settle();
+    window_probe::popups(hyve.child.id())[0].click(60.0, 20.0);
+    hyve.appears("id:preview");
+    hyve.settle();
+    assert_eq!(window_probe::popups(hyve.child.id()).len(), 0);
+    hyve.key("escape");
+    hyve.goes("id:preview");
+
+    hyve.click("id:view-button");
+    assert_eq!(window_probe::popups(hyve.child.id()).len(), 1);
+    hyve.run("click id:tile-12");
+    hyve.settle();
+    assert_eq!(window_probe::popups(hyve.child.id()).len(), 0);
     hyve.quit();
 }

@@ -29,7 +29,7 @@ use crate::{
 };
 
 pub(crate) struct ViewMenu {
-    position: Point<Pixels>,
+    pub(super) position: Point<Pixels>,
     size: Entity<SliderState>,
     spacing: Entity<SliderState>,
     _subscriptions: [Subscription; 2],
@@ -219,8 +219,23 @@ impl Hyve {
     }
 
     pub(crate) fn render_view_menu(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.glass_on(cx) {
+            return None;
+        }
+        let position = self.view_menu.as_ref()?.position;
+        let panel = self.view_panel(false, cx)?;
+        Some(
+            deferred(anchored().position(position).snap_to_window_with_margin(px(8.0)).child(panel))
+                .with_priority(1)
+                .into_any_element(),
+        )
+    }
+
+    /// The popover's controls, for either window. In its own window the window draws the frame.
+    pub(crate) fn view_panel(&mut self, glass: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let menu = self.view_menu.as_ref()?;
         let tokens = Tokens::get(cx);
+        let tokens = if glass { tokens.on_glass() } else { tokens };
         let settings = self.app.settings().clone();
         let choice = |id: &'static str, label: &'static str, active: bool| {
             div()
@@ -238,7 +253,9 @@ impl Hyve {
         };
         let mode_choice = |id, label, mode: ViewMode, command: Command, cx: &mut Context<Self>| {
             choice(id, label, settings.view_mode == mode)
-                .on_click(cx.listener(move |this, _, window, cx| this.run(command, window, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.in_main(window, cx, move |this, window, cx| this.run(command, window, cx));
+                }))
                 .test_support()
         };
         let fit_choice = |id, label, fit: ImageFit, cx: &mut Context<Self>| {
@@ -276,11 +293,9 @@ impl Hyve {
             .flex()
             .flex_col()
             .gap(px(10.0))
-            .rounded(tokens.panel_radius)
-            .bg(tokens.popover)
-            .border_1()
-            .border_color(tokens.border)
-            .shadow_lg()
+            .when(!glass, |panel| {
+                panel.rounded(tokens.panel_radius).bg(tokens.popover).border_1().border_color(tokens.border).shadow_lg()
+            })
             .text_color(tokens.foreground)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
@@ -324,10 +339,6 @@ impl Hyve {
                     )),
             )
             .test_support();
-        Some(
-            deferred(anchored().position(menu.position).snap_to_window_with_margin(px(8.0)).child(panel))
-                .with_priority(1)
-                .into_any_element(),
-        )
+        Some(panel.into_any_element())
     }
 }

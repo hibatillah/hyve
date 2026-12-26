@@ -5,7 +5,7 @@ Source: https://claude.ai/artifact/H1FrQvx38rVLnB6y3B9Km8. Status: todo, done, n
 | # | Item | Status | Note |
 | --- | --- | --- | --- |
 | 1 | Window buttons: minimize, close, maximize work on one click | done | Cause: buttons did not occlude the drag strip under them; hit-test test added |
-| 2 | Context menu and view popover truly blur what is behind | todo | |
+| 2 | Context menu and view popover truly blur what is behind | done | Real acrylic blur: each popup is its own window. Elements inside the main window cannot blur |
 | 3 | Light theme: same background behind sidebar and content | done | Both solid; sidebars no longer show the desktop through |
 | 4 | Preview overlay always black | done | Solid black; the blurred copy of the picture is gone |
 | 5 | SOOTY sidebar sizes, through the design system | todo | |

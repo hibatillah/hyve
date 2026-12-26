@@ -26,7 +26,7 @@ Choices made while building, where the plan did not settle them or had to bend.
 
 | Chosen | Instead of | Why | To change |
 | --- | --- | --- | --- |
-| Menus and popovers drawn inside the window, nearly opaque | Separate blurred popup windows | GPUI has no anchored popup windows on Windows | `popover` in `crates/ui/src/theme.rs` |
+| Menus and the view popover are separate blurred windows; in-window when transparency is off | Drawn inside the window, nearly opaque | Review 1, item 2: GPUI cannot blur behind an element, but Windows can blur behind a window | `crates/desktop/src/shell/glass.rs`, `crates/platform/src/popup.rs` |
 | Color filter has 18 swatches plus the component color picker, with one fixed tolerance | A tolerance slider | The plan asks for tolerance, not for a control; one value behaves predictably | `SIMILAR_DISTANCE` in `core/src/color.rs` |
 | The preview is black in both themes | A blurred copy of the picture behind it | Review 1, item 4 | `scrim` in `crates/ui/src/theme.rs` |
 | "Check for updates" asks GitHub for the latest release, only on click; nothing is downloaded | Checking at start, or only linking to the page | No background network use; while the repository is private GitHub answers 404 and Hyve says no release is published | `crates/app/src/updates.rs` |

@@ -22,6 +22,10 @@ pub struct Tokens {
     pub surface_raised: Rgba,
     /// Menus and popovers. Nearly solid: GPUI cannot blur behind one element.
     pub popover: Rgba,
+    /// Tint over the blur of a popup window.
+    pub glass: Rgba,
+    /// `muted` on that tint, stronger so it stays readable over any picture.
+    pub glass_muted: Rgba,
     /// Toolbar buttons, chips, and short messages.
     pub floating: Rgba,
     pub border: Rgba,
@@ -108,6 +112,8 @@ impl Tokens {
             surface: rgb(0xffffff),
             surface_raised: rgb(0xfafafa),
             popover: rgba(0xfffffff7),
+            glass: rgba(0xffffffb3),
+            glass_muted: rgb(0x3f3f46),
             floating: rgba(0xffffffd9),
             border: rgb(0xe4e4e7),
             border_strong: rgb(0xd4d4d8),
@@ -128,6 +134,8 @@ impl Tokens {
                 surface: rgb(0x141416),
                 surface_raised: rgb(0x18181b),
                 popover: rgba(0x18181bf7),
+                glass: rgba(0x171717b8),
+                glass_muted: rgb(0xd4d4d8),
                 floating: rgba(0x18181bd9),
                 border: rgb(0x27272a),
                 border_strong: rgb(0x3f3f46),
@@ -143,6 +151,11 @@ impl Tokens {
         } else {
             shared
         }
+    }
+
+    /// The tokens for content drawn on a popup window's blur.
+    pub fn on_glass(self) -> Self {
+        Self { popover: self.glass, muted: self.glass_muted, ..self }
     }
 
     pub fn get(cx: &App) -> Tokens {
@@ -202,6 +215,12 @@ mod tests {
                     tokens.surface,
                     over(tokens.popover, wallpaper),
                 ];
+                // A popup window can sit over a picture of any colour.
+                let glass = over(tokens.glass, wallpaper);
+                for text in [tokens.foreground, tokens.glass_muted] {
+                    let ratio = contrast(text, glass);
+                    assert!(ratio >= 4.5, "dark {dark}: {ratio} on glass");
+                }
                 for surface in surfaces {
                     for text in [tokens.foreground, tokens.muted] {
                         let ratio = contrast(text, surface);

@@ -2,6 +2,7 @@
 
 pub(crate) mod dialog;
 mod extension;
+mod glass;
 pub(crate) mod menu;
 pub(crate) mod sidebar;
 pub(crate) mod system;
@@ -101,6 +102,7 @@ pub struct Hyve {
     pub(crate) maximized: bool,
     pub(crate) imports: Imports,
     pub(crate) _subscriptions: Vec<Subscription>,
+    pub(crate) glass: glass::Glass,
 }
 
 impl Hyve {
@@ -127,7 +129,18 @@ impl Hyve {
             }
         }));
         _subscriptions.push(cx.observe_window_appearance(window, |this, window, cx| this.refresh_theme(window, cx)));
-        _subscriptions.push(cx.observe_window_bounds(window, |_, _, cx| cx.notify()));
+        _subscriptions.push(cx.observe_window_bounds(window, |this, _, cx| {
+            // A popup window does not follow when the main one moves or resizes.
+            if this.glass.allowed {
+                this.dismiss_popups(cx);
+            }
+            cx.notify();
+        }));
+        _subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
+            if this.glass.allowed && !window.is_window_active() {
+                this.dismiss_popups(cx);
+            }
+        }));
         let mut hyve = Self {
             left_width: settings.left_sidebar_width,
             right_width: settings.right_sidebar_width,
@@ -159,6 +172,7 @@ impl Hyve {
             maximized: false,
             imports: Imports::default(),
             _subscriptions,
+            glass: glass::Glass::default(),
         };
         hyve.refresh_theme(window, cx);
         hyve.changed(cx);
@@ -308,6 +322,7 @@ impl Hyve {
 
 impl Render for Hyve {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_glass(window, cx);
         // Keys go to the focused element, so something must always hold focus.
         if window.focused(cx).is_none() {
             window.focus(&self.focus, cx);
@@ -390,6 +405,10 @@ impl Render for Hyve {
             .children(self.render_settings(&metrics, window, cx))
             .children(self.render_dialog(window, cx))
             .children(self.render_toast(&metrics, cx))
+            // A press in this window closes the popup window, which cannot see it.
+            .when(self.glass_on(cx), |root| {
+                root.capture_any_mouse_down(cx.listener(|this, _, _, cx| this.dismiss_popups(cx)))
+            })
             .children(self.render_view_menu(window, cx))
             .children(self.render_menu(window, cx))
             .children(self.render_fly_back(window, cx))

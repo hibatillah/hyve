@@ -1,5 +1,5 @@
-//! One popup menu for right clicks, dropdowns, and filter choices. Drawn inside the window,
-//! because GPUI has no anchored popup window on Windows.
+//! One popup menu for right clicks, dropdowns, and filter choices. In its own blurred window when
+//! translucency is on (see `glass`), otherwise inside the main window.
 
 use std::time::Instant;
 
@@ -103,7 +103,7 @@ pub(crate) struct Menu {
     pub entries: Vec<Entry>,
     /// Rebuilds the entries after a choice that keeps the menu open.
     pub source: Option<Source>,
-    opened: Instant,
+    pub opened: Instant,
 }
 
 impl Hyve {
@@ -140,14 +140,33 @@ impl Hyve {
     }
 
     pub(crate) fn render_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.glass_on(cx) {
+            return None;
+        }
+        let position = self.menu.as_ref()?.position;
+        let panel = self.menu_panel(false, window, cx)?;
+        Some(
+            deferred(anchored().position(position).snap_to_window_with_margin(px(8.0)).child(panel))
+                .with_priority(2)
+                .into_any_element(),
+        )
+    }
+
+    /// The menu's rows, for either window. In its own window the window draws the frame.
+    pub(crate) fn menu_panel(
+        &mut self,
+        glass: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let menu = self.menu.as_ref()?;
         let tokens = Tokens::get(cx);
+        let tokens = if glass { tokens.on_glass() } else { tokens };
         let shown = menu.opened.elapsed().as_secs_f32() / motion::MENU.as_secs_f32();
-        let shown = if self.gallery.animate { motion::ease_out(shown) } else { 1.0 };
+        let shown = if self.gallery.animate && !glass { motion::ease_out(shown) } else { 1.0 };
         if shown < 1.0 {
             window.request_animation_frame();
         }
-        let position = menu.position;
         let height = f32::from(window.viewport_size().height);
         let rows = menu.entries.iter().enumerate().map(|(index, entry)| {
             let Some(choice) = entry.choice.clone() else {
@@ -185,7 +204,8 @@ impl Hyve {
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.choose(choice.clone(), keep_open, window, cx);
+                    let choice = choice.clone();
+                    this.in_main(window, cx, move |this, window, cx| this.choose(choice, keep_open, window, cx));
                 }))
                 .test_support()
                 .into_any_element()
@@ -199,11 +219,9 @@ impl Hyve {
             .flex()
             .flex_col()
             .p(px(4.0))
-            .rounded(tokens.panel_radius)
-            .bg(tokens.popover)
-            .border_1()
-            .border_color(tokens.border)
-            .shadow_lg()
+            .when(!glass, |panel| {
+                panel.rounded(tokens.panel_radius).bg(tokens.popover).border_1().border_color(tokens.border).shadow_lg()
+            })
             .text_color(tokens.foreground)
             .opacity(shown)
             .mt(px((1.0 - shown) * -6.0))
@@ -214,11 +232,7 @@ impl Hyve {
             }))
             .children(rows)
             .test_support();
-        Some(
-            deferred(anchored().position(position).snap_to_window_with_margin(px(8.0)).child(panel))
-                .with_priority(2)
-                .into_any_element(),
-        )
+        Some(panel.into_any_element())
     }
 
     fn choose(&mut self, choice: Choice, keep_open: bool, window: &mut Window, cx: &mut Context<Self>) {

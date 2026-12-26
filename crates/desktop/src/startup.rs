@@ -108,6 +108,7 @@ fn open(app: App, options: Options, signals: Receiver<Signal>, cx: &mut Gpui) {
         };
         let mut jobs = None;
         let _ = window.update(cx, |_, window, cx| {
+            hyve.update(cx, |hyve, _| hyve.allow_glass());
             let weak = hyve.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
                 weak.update(cx, |hyve, cx| hyve.should_close(window, cx)).unwrap_or(true)

@@ -4,7 +4,7 @@ The Hyve window. State lives in `Hyve`; each screen area is a module that adds m
 
 | Folder | Holds |
 | --- | --- |
-| `shell/` | The window: sidebars, toolbar, window buttons, menus, dialogs, messages, theme and tray |
+| `shell/` | The window: sidebars, toolbar, window buttons, menus, blurred popup windows, dialogs, messages, theme and tray |
 | `gallery/` | Layout on screen, tiles, pointer, selection, drag, import, thumbnails |
 | `folders/` | Folder cards |
 | `inspector/` | The right sidebar |
